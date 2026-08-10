@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Trainer Management System</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="hero-card">
+        <h1>Trainer Management System</h1>
+        <p>Manage trainers, clients, workouts, and progress in one place.</p>
+        <div class="auth-card">
+          <div class="auth-toggle">
+            <button type="button" class="switch-btn active" data-mode="login">
+              Login
+            </button>
+            <button type="button" class="switch-btn" data-mode="register">
+              Create account
+            </button>
+          </div>
+
+          <form id="login-form" class="auth-form">
+            <label>
+              Email
+              <input type="email" id="email" required />
+            </label>
+            <label>
+              Password
+              <input type="password" id="password" required />
+            </label>
+            <button type="submit">Sign in</button>
+          </form>
+
+          <form id="register-form" class="auth-form hidden">
+            <label>
+              Name
+              <input type="text" id="register-name" required />
+            </label>
+            <label>
+              Email
+              <input type="email" id="register-email" required />
+            </label>
+            <label>
+              Password
+              <input type="password" id="register-password" required />
+            </label>
+            <button type="submit">Create account</button>
+          </form>
+
+          <p id="form-message" class="form-message"></p>
+        </div>
+      </section>
+    </main>
+
+    <script src="/js/app.js"></script>
+  </body>
+</html>

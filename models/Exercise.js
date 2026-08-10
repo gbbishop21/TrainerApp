@@ -1,0 +1,112 @@
+const { query } = require("../config/database");
+
+async function listExercisesForTrainer(
+  trainerId,
+  { search = "", limit = 20, offset = 0 } = {},
+) {
+  const searchPattern = `%${search}%`;
+  const [rows] = await query(
+    `SELECT id, name, description, category, equipment, difficulty, created_by, created_at
+     FROM exercises
+     WHERE created_by IS NULL OR created_by = ?
+       AND (name LIKE ? OR description LIKE ? OR category LIKE ?)
+     ORDER BY created_at DESC
+     LIMIT ? OFFSET ?`,
+    [
+      trainerId,
+      searchPattern,
+      searchPattern,
+      searchPattern,
+      Number(limit),
+      Number(offset),
+    ],
+  );
+  return rows;
+}
+
+async function createExercise({
+  name,
+  description,
+  category,
+  equipment,
+  difficulty,
+  createdBy,
+}) {
+  const [result] = await query(
+    "INSERT INTO exercises (name, description, category, equipment, difficulty, created_by) VALUES (?, ?, ?, ?, ?, ?)",
+    [name, description, category, equipment, difficulty, createdBy],
+  );
+
+  return {
+    id: result.insertId,
+    name,
+    description,
+    category,
+    equipment,
+    difficulty,
+    created_by: createdBy,
+  };
+}
+
+async function findExerciseByIdForTrainer(exerciseId, trainerId) {
+  const [rows] = await query(
+    "SELECT id, name, description, category, equipment, difficulty, created_by, created_at FROM exercises WHERE id = ? AND (created_by IS NULL OR created_by = ?) LIMIT 1",
+    [exerciseId, trainerId],
+  );
+  return rows[0] || null;
+}
+
+async function updateExerciseByIdForTrainer(exerciseId, trainerId, updates) {
+  const fields = [];
+  const values = [];
+
+  if (updates.name) {
+    fields.push("name = ?");
+    values.push(updates.name);
+  }
+  if (updates.description !== undefined) {
+    fields.push("description = ?");
+    values.push(updates.description);
+  }
+  if (updates.category !== undefined) {
+    fields.push("category = ?");
+    values.push(updates.category);
+  }
+  if (updates.equipment !== undefined) {
+    fields.push("equipment = ?");
+    values.push(updates.equipment);
+  }
+  if (updates.difficulty) {
+    fields.push("difficulty = ?");
+    values.push(updates.difficulty);
+  }
+
+  if (fields.length === 0) {
+    return null;
+  }
+
+  values.push(exerciseId, trainerId);
+  const [result] = await query(
+    `UPDATE exercises SET ${fields.join(", ")} WHERE id = ? AND (created_by IS NULL OR created_by = ?)`,
+    values,
+  );
+
+  return result.affectedRows > 0;
+}
+
+async function deleteExerciseByIdForTrainer(exerciseId, trainerId) {
+  const [result] = await query(
+    "DELETE FROM exercises WHERE id = ? AND (created_by IS NULL OR created_by = ?)",
+    [exerciseId, trainerId],
+  );
+
+  return result.affectedRows > 0;
+}
+
+module.exports = {
+  listExercisesForTrainer,
+  createExercise,
+  findExerciseByIdForTrainer,
+  updateExerciseByIdForTrainer,
+  deleteExerciseByIdForTrainer,
+};

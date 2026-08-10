@@ -1,0 +1,21 @@
+.auth-toggle {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.switch-btn {
+  flex: 1;
+  border: 1px solid var(--border);
+  background: #eaf2ff;
+  color: var(--text);
+}
+
+.switch-btn.active {
+  background: var(--primary);
+  color: #fff;
+}
+
+.auth-form.hidden {
+  display: none;
+}
