@@ -2,6 +2,7 @@ const loginForm = document.getElementById("login-form");
 const registerForm = document.getElementById("register-form");
 const message = document.getElementById("form-message");
 const toggleButtons = document.querySelectorAll(".switch-btn");
+const themeToggle = document.getElementById("theme-toggle");
 
 function setMode(mode) {
   const isLogin = mode === "login";
@@ -19,6 +20,12 @@ function setMode(mode) {
 
 toggleButtons.forEach((button) => {
   button.addEventListener("click", () => setMode(button.dataset.mode));
+});
+
+themeToggle?.addEventListener("click", () => {
+  document.body.classList.toggle("light-theme");
+  const isLight = document.body.classList.contains("light-theme");
+  themeToggle.textContent = isLight ? "☀️ Light" : "🌙 Dark";
 });
 
 loginForm?.addEventListener("submit", async (event) => {
@@ -45,7 +52,9 @@ loginForm?.addEventListener("submit", async (event) => {
     localStorage.setItem("token", result.data.token);
     localStorage.setItem("user", JSON.stringify(result.data.user));
 
-    if (result.data.user.role === "trainer") {
+    if (result.data.user.is_admin) {
+      window.location.href = "/admin.html";
+    } else if (result.data.user.role === "trainer") {
       window.location.href = "/trainer-dashboard.html";
     } else {
       window.location.href = "/client-dashboard.html";

@@ -32,14 +32,18 @@ async function createExercise({
   difficulty,
   createdBy,
 }) {
+  const normalizedName = String(name).trim();
+  if (!normalizedName) {
+    throw new Error("Exercise name is required");
+  }
   const [result] = await query(
     "INSERT INTO exercises (name, description, category, equipment, difficulty, created_by) VALUES (?, ?, ?, ?, ?, ?)",
-    [name, description, category, equipment, difficulty, createdBy],
+    [normalizedName, description, category, equipment, difficulty, createdBy],
   );
 
   return {
     id: result.insertId,
-    name,
+    name: normalizedName,
     description,
     category,
     equipment,

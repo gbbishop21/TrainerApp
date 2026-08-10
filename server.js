@@ -5,7 +5,12 @@ const express = require("express");
 const cors = require("cors");
 const routes = require("./routes");
 const errorHandler = require("./middleware/errorHandler");
-const { getStatusMessage } = require("./config/database");
+const {
+  getStatusMessage,
+  ensureUserTableSupport,
+} = require("./config/database");
+const User = require("./models/User");
+const { hashPassword } = require("./utils/password");
 
 const app = express();
 
@@ -15,6 +20,43 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, "public")));
+ensureUserTableSupport().catch((error) => {
+  console.warn("Database initialization warning:", error.message);
+});
+
+async function initializeDefaultAdmin() {
+  const adminEmail = process.env.ADMIN_EMAIL;
+  const adminPassword = process.env.ADMIN_PASSWORD;
+
+  if (!adminEmail || !adminPassword) {
+    return;
+  }
+
+  try {
+    const existing = await User.findByEmail(adminEmail);
+    if (existing) {
+      return;
+    }
+
+    await User.createUser({
+      name: process.env.ADMIN_NAME || "System Admin",
+      email: adminEmail,
+      password: hashPassword(adminPassword),
+      role: "admin",
+      isAdmin: true,
+      isActive: true,
+    });
+
+    console.log(`Created default admin user: ${adminEmail}`);
+  } catch (error) {
+    console.warn("Unable to create default admin user:", error.message);
+  }
+}
+
+initializeDefaultAdmin().catch((error) => {
+  console.warn("Admin bootstrap warning:", error.message);
+});
+
 app.use("/", routes);
 app.use((req, res, next) => {
   res.status(404).json({

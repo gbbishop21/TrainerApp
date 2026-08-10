@@ -39,7 +39,23 @@ async function listAssignmentsForTrainer(trainerId) {
   return rows;
 }
 
+async function listAssignmentsForAdmin() {
+  const [rows] = await query(
+    `SELECT cwa.id, cwa.client_id, cwa.workout_program_id, cwa.assigned_by, cwa.assigned_at, cwa.due_date, cwa.status, cwa.notes,
+            client.name AS client_name,
+            wp.title AS program_title,
+            trainer.name AS trainer_name
+     FROM client_workout_assignments cwa
+     JOIN users client ON client.id = cwa.client_id
+     JOIN workout_programs wp ON wp.id = cwa.workout_program_id
+     LEFT JOIN users trainer ON trainer.id = cwa.assigned_by
+     ORDER BY cwa.assigned_at DESC`,
+  );
+  return rows;
+}
+
 module.exports = {
   assignProgramToClient,
   listAssignmentsForTrainer,
+  listAssignmentsForAdmin,
 };

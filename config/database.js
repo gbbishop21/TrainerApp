@@ -50,6 +50,39 @@ async function close() {
   }
 }
 
+async function ensureUserTableSupport() {
+  try {
+    const connection = await connect();
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        name VARCHAR(100) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        password VARCHAR(255) NOT NULL,
+        role ENUM('trainer', 'client', 'admin') NOT NULL,
+        trainer_id BIGINT UNSIGNED NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uq_users_email (email),
+        KEY idx_users_role (role),
+        KEY idx_users_trainer_id (trainer_id),
+        CONSTRAINT fk_users_trainer FOREIGN KEY (trainer_id) REFERENCES users(id)
+          ON DELETE SET NULL ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await connection.query(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin TINYINT(1) NOT NULL DEFAULT 0",
+    );
+    await connection.query(
+      "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active TINYINT(1) NOT NULL DEFAULT 1",
+    );
+  } catch (error) {
+    console.warn("Unable to ensure user table support:", error.message);
+  }
+}
+
 function getStatusMessage() {
   return `MySQL config -> host=${dbConfig.host}, database=${dbConfig.database}`;
 }
@@ -59,5 +92,6 @@ module.exports = {
   query,
   close,
   dbConfig,
+  ensureUserTableSupport,
   getStatusMessage,
 };

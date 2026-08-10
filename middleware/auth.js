@@ -1,6 +1,12 @@
 const { verifyToken } = require("../utils/jwt");
 const User = require("../models/User");
 
+function getEffectiveRole(user) {
+  return user?.role === "admin" || Boolean(user?.is_admin)
+    ? "admin"
+    : user?.role || "client";
+}
+
 async function authenticate(req, res, next) {
   try {
     const authHeader = req.headers.authorization || "";
@@ -21,7 +27,12 @@ async function authenticate(req, res, next) {
         .json({ success: false, message: "User not found" });
     }
 
-    req.user = user;
+    const effectiveRole = getEffectiveRole(user);
+    req.user = {
+      ...user,
+      role: effectiveRole,
+      is_admin: Boolean(user.is_admin) || effectiveRole === "admin",
+    };
     next();
   } catch (error) {
     return res
@@ -38,7 +49,10 @@ function requireRole(...roles) {
         .json({ success: false, message: "Authentication required" });
     }
 
-    if (!roles.includes(req.user.role)) {
+    const effectiveRole = getEffectiveRole(req.user);
+    req.user.role = effectiveRole;
+
+    if (!roles.includes(effectiveRole)) {
       return res.status(403).json({ success: false, message: "Forbidden" });
     }
 
