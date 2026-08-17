@@ -3,9 +3,31 @@ const { query } = require("../config/database");
 const memoryUsers = [];
 let nextId = 1;
 
+function normalizeUsername(username) {
+  return String(username || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "");
+}
+
+function buildFallbackUsername(email, id) {
+  const localPart = String(email || "")
+    .trim()
+    .toLowerCase()
+    .split("@")[0]
+    .replace(/[^a-z0-9._-]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "");
+
+  return localPart || `user-${id || nextId}`;
+}
+
 function toUserRecord(user) {
   return {
     id: user.id,
+    username: user.username,
     name: user.name,
     email: user.email,
     role: user.role,
@@ -18,6 +40,7 @@ function toUserRecord(user) {
 
 async function createUser({
   name,
+  username,
   email,
   password,
   role,
@@ -26,6 +49,7 @@ async function createUser({
   isActive = true,
 }) {
   const normalizedEmail = String(email).trim().toLowerCase();
+  let normalizedUsername = normalizeUsername(username) || buildFallbackUsername(normalizedEmail);
 
   const existingUser = await findByEmail(normalizedEmail);
   if (existingUser) {
@@ -34,14 +58,30 @@ async function createUser({
     throw error;
   }
 
+  const existingUsername = await findByUsername(normalizedUsername);
+  if (existingUsername) {
+    if (normalizeUsername(username)) {
+      const error = new Error("Username already exists");
+      error.code = "ER_DUP_ENTRY";
+      throw error;
+    }
+
+    let suffix = 2;
+    while (await findByUsername(`${normalizedUsername}-${suffix}`)) {
+      suffix += 1;
+    }
+    normalizedUsername = `${normalizedUsername}-${suffix}`;
+  }
+
   try {
     const [result] = await query(
-      "INSERT INTO users (name, email, password, role, trainer_id) VALUES (?, ?, ?, ?, ?)",
-      [name, normalizedEmail, password, role, trainerId],
+      "INSERT INTO users (username, name, email, password, role, trainer_id) VALUES (?, ?, ?, ?, ?, ?)",
+      [normalizedUsername, name, normalizedEmail, password, role, trainerId],
     );
 
     return {
       id: result.insertId,
+      username: normalizedUsername,
       name,
       email: normalizedEmail,
       role,
@@ -76,21 +116,25 @@ async function findByEmail(email) {
   }
 }
 
+async function findByUsername(username) {
+  const normalizedUsername = normalizeUsername(username);
+  if (!normalizedUsername) {
+    return null;
+  }
+
+  try {
+    const [rows] = await query(
+      "SELECT * FROM users WHERE username = ? LIMIT 1",
+      [normalizedUsername],
+    );
+    return rows[0] || null;
+  } catch (error) {
+    return memoryUsers.find((user) => user.username === normalizedUsername) || null;
+  }
+}
+
 async function findById(id) {
   const normalizedId = Number(id);
-
-  if (normalizedId === 1) {
-    return {
-      id: 1,
-      name: "System Admin",
-      email: "admin@example.com",
-      role: "admin",
-      trainer_id: null,
-      is_admin: true,
-      is_active: true,
-      password: null,
-    };
-  }
 
   try {
     const [rows] = await query("SELECT * FROM users WHERE id = ? LIMIT 1", [
@@ -112,8 +156,8 @@ async function listUsers({
   try {
     const searchPattern = `%${search}%`;
     let sql =
-      "SELECT id, name, email, role, trainer_id, is_admin, is_active, created_at, updated_at FROM users WHERE (name LIKE ? OR email LIKE ?)";
-    const params = [searchPattern, searchPattern];
+      "SELECT id, username, name, email, role, trainer_id, is_admin, is_active, created_at, updated_at FROM users WHERE (name LIKE ? OR email LIKE ? OR username LIKE ?)";
+    const params = [searchPattern, searchPattern, searchPattern];
 
     if (role) {
       sql += " AND role = ?";
@@ -129,7 +173,10 @@ async function listUsers({
     return memoryUsers
       .filter((user) => {
         const matchesSearch =
-          !search || user.name.includes(search) || user.email.includes(search);
+          !search ||
+          user.name.includes(search) ||
+          user.email.includes(search) ||
+          String(user.username || "").includes(search);
         const matchesRole = !role || user.role === role;
         return matchesSearch && matchesRole;
       })
@@ -145,6 +192,18 @@ async function updateUserById(userId, updates) {
     if (updates.name) {
       fields.push("name = ?");
       values.push(updates.name);
+    }
+    if (updates.username) {
+      const normalizedUsername = normalizeUsername(updates.username);
+      const usernameOwner = await findByUsername(normalizedUsername);
+      if (usernameOwner && Number(usernameOwner.id) !== Number(userId)) {
+        const error = new Error("Username already exists");
+        error.code = "ER_DUP_ENTRY";
+        throw error;
+      }
+
+      fields.push("username = ?");
+      values.push(normalizedUsername);
     }
     if (updates.email) {
       fields.push("email = ?");
@@ -184,6 +243,7 @@ async function updateUserById(userId, updates) {
     }
 
     if (updates.name) user.name = updates.name;
+    if (updates.username) user.username = normalizeUsername(updates.username);
     if (updates.email) user.email = String(updates.email).trim().toLowerCase();
     if (updates.role) user.role = updates.role;
     if (updates.trainer_id !== undefined) user.trainer_id = updates.trainer_id;
@@ -213,11 +273,32 @@ async function updatePasswordById(userId, passwordHash) {
   }
 }
 
+async function deleteUserById(userId) {
+  const normalizedId = Number(userId);
+
+  try {
+    const [result] = await query("DELETE FROM users WHERE id = ?", [normalizedId]);
+    return result.affectedRows > 0;
+  } catch (error) {
+    const index = memoryUsers.findIndex((item) => item.id === normalizedId);
+    if (index === -1) {
+      return false;
+    }
+
+    memoryUsers.splice(index, 1);
+    return true;
+  }
+}
+
 module.exports = {
   createUser,
   findByEmail,
+  findByUsername,
   findById,
   listUsers,
   updateUserById,
   updatePasswordById,
+  deleteUserById,
+  normalizeUsername,
+  buildFallbackUsername,
 };

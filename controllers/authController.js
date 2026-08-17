@@ -10,12 +10,33 @@ function getEffectiveRole(user) {
 
 async function register(req, res, next) {
   try {
-    const { name, email, password } = req.body;
+    const {
+      name,
+      email,
+      password,
+      role = "client",
+      username,
+      trainer_username,
+    } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({
         success: false,
         message: "Name, email, and password are required",
+      });
+    }
+
+    if (!["client", "trainer"].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        message: "Registration is only available for clients and trainers",
+      });
+    }
+
+    if (role === "trainer" && !String(username || "").trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Username is required for trainer accounts",
       });
     }
 
@@ -26,11 +47,33 @@ async function register(req, res, next) {
         .json({ success: false, message: "User already exists" });
     }
 
+    let trainerId = null;
+    if (role === "client") {
+      if (!String(trainer_username || "").trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Trainer username is required for client registration",
+        });
+      }
+
+      const trainer = await User.findByUsername(trainer_username);
+      if (!trainer || trainer.role !== "trainer") {
+        return res.status(404).json({
+          success: false,
+          message: "Trainer username not found",
+        });
+      }
+
+      trainerId = trainer.id;
+    }
+
     const newUser = await User.createUser({
       name,
+      username,
       email,
       password: hashPassword(password),
-      role: "trainer",
+      role,
+      trainerId,
     });
 
     const effectiveRole = getEffectiveRole(newUser);
@@ -38,7 +81,10 @@ async function register(req, res, next) {
 
     return res.status(201).json({
       success: true,
-      message: "Trainer registered successfully",
+      message:
+        role === "trainer"
+          ? "Trainer registered successfully"
+          : "Client registered successfully",
       data: {
         user: {
           ...newUser,
@@ -66,29 +112,7 @@ async function login(req, res, next) {
     }
 
     const normalizedEmail = String(email).trim().toLowerCase();
-    const fallbackAdminEmail = (process.env.ADMIN_EMAIL || "admin@example.com")
-      .trim()
-      .toLowerCase();
-    const fallbackAdminPassword = process.env.ADMIN_PASSWORD || "ChangeMe123";
-
     let user = await User.findByEmail(normalizedEmail);
-
-    if (
-      !user &&
-      normalizedEmail === fallbackAdminEmail &&
-      password === fallbackAdminPassword
-    ) {
-      user = {
-        id: 1,
-        name: "System Admin",
-        email: fallbackAdminEmail,
-        password: hashPassword(fallbackAdminPassword),
-        role: "admin",
-        trainer_id: null,
-        is_admin: true,
-        is_active: true,
-      };
-    }
 
     if (!user) {
       return res
@@ -112,6 +136,7 @@ async function login(req, res, next) {
       data: {
         user: {
           id: user.id,
+          username: user.username,
           name: user.name,
           email: user.email,
           role: effectiveRole,

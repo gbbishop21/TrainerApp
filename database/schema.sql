@@ -6,14 +6,18 @@ USE trainer_management;
 
 CREATE TABLE users (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  username VARCHAR(100) NOT NULL,
   name VARCHAR(100) NOT NULL,
   email VARCHAR(255) NOT NULL,
   password VARCHAR(255) NOT NULL,
   role ENUM('trainer', 'client', 'admin') NOT NULL,
   trainer_id BIGINT UNSIGNED NULL,
+  is_admin TINYINT(1) NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  UNIQUE KEY uq_users_username (username),
   UNIQUE KEY uq_users_email (email),
   KEY idx_users_role (role),
   KEY idx_users_trainer_id (trainer_id),
@@ -127,6 +131,94 @@ CREATE TABLE progress_logs (
   KEY idx_progress_logs_date (log_date),
   CONSTRAINT fk_progress_logs_client
     FOREIGN KEY (client_id) REFERENCES users(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE workout_program_comments (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  workout_program_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  comment TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_program_comments_program (workout_program_id),
+  KEY idx_program_comments_user (user_id),
+  CONSTRAINT fk_program_comments_program
+    FOREIGN KEY (workout_program_id) REFERENCES workout_programs(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_program_comments_user
+    FOREIGN KEY (user_id) REFERENCES users(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE assignment_comments (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  assignment_id BIGINT UNSIGNED NOT NULL,
+  user_id BIGINT UNSIGNED NOT NULL,
+  comment TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_assignment_comments_assignment (assignment_id),
+  KEY idx_assignment_comments_user (user_id),
+  CONSTRAINT fk_assignment_comments_assignment
+    FOREIGN KEY (assignment_id) REFERENCES client_workout_assignments(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_assignment_comments_user
+    FOREIGN KEY (user_id) REFERENCES users(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE workout_completion_logs (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  assignment_id BIGINT UNSIGNED NOT NULL,
+  workout_program_exercise_id BIGINT UNSIGNED NULL,
+  completed_by BIGINT UNSIGNED NOT NULL,
+  status ENUM('completed', 'skipped', 'partial') NOT NULL DEFAULT 'completed',
+  completed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  notes TEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_completion_logs_assignment (assignment_id),
+  KEY idx_completion_logs_exercise (workout_program_exercise_id),
+  KEY idx_completion_logs_completed_by (completed_by),
+  CONSTRAINT fk_completion_logs_assignment
+    FOREIGN KEY (assignment_id) REFERENCES client_workout_assignments(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_completion_logs_exercise
+    FOREIGN KEY (workout_program_exercise_id) REFERENCES workout_program_exercises(id)
+    ON DELETE SET NULL
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_completion_logs_completed_by
+    FOREIGN KEY (completed_by) REFERENCES users(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE subscriptions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id BIGINT UNSIGNED NOT NULL,
+  plan_name VARCHAR(120) NOT NULL,
+  status ENUM('trial', 'active', 'past_due', 'canceled') NOT NULL DEFAULT 'trial',
+  starts_at DATE NULL,
+  ends_at DATE NULL,
+  stripe_customer_id VARCHAR(255) NULL,
+  notes TEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_subscriptions_user (user_id),
+  KEY idx_subscriptions_status (status),
+  CONSTRAINT fk_subscriptions_user
+    FOREIGN KEY (user_id) REFERENCES users(id)
     ON DELETE CASCADE
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

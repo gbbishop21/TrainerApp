@@ -37,7 +37,7 @@
               Login
             </button>
             <button type="button" class="switch-btn" data-mode="register">
-              Create account
+              Register
             </button>
           </div>
 
@@ -54,9 +54,29 @@
           </form>
 
           <form id="register-form" class="auth-form hidden">
+            <p class="helper-text">
+              Register as a client or a trainer. Trainers must choose a
+              username; clients must enter the trainer username they are
+              joining under.
+            </p>
+            <label>
+              Account type
+              <select id="register-role" name="role">
+                <option value="client">Client</option>
+                <option value="trainer">Trainer</option>
+              </select>
+            </label>
             <label>
               Name
               <input type="text" id="register-name" required />
+            </label>
+            <label data-register-field="username" class="register-field">
+              Username
+              <input
+                type="text"
+                id="register-username"
+                placeholder="Choose your username"
+              />
             </label>
             <label>
               Email
@@ -65,6 +85,14 @@
             <label>
               Password
               <input type="password" id="register-password" required />
+            </label>
+            <label data-register-field="trainer_username" class="register-field">
+              Trainer username
+              <input
+                type="text"
+                id="register-trainer-username"
+                placeholder="Your trainer's username"
+              />
             </label>
             <button type="submit">Create account</button>
           </form>

@@ -4,6 +4,7 @@ let state = {
   users: [],
   exercises: [],
   plans: [],
+  assignments: [],
   history: [],
   selectedUserId: null,
 };
@@ -37,7 +38,7 @@ function renderStats(data) {
     { label: "Programs", value: data.summary?.programs ?? state.plans.length },
     {
       label: "Assignments",
-      value: data.summary?.assignments ?? state.plans.length,
+      value: data.summary?.assignments ?? state.assignments.length,
     },
     {
       label: "Exercises",
@@ -62,22 +63,26 @@ function populateUserSelect(selectId) {
   select.innerHTML = state.users
     .map(
       (item) =>
-        `<option value="${item.id}" ${item.id === state.selectedUserId ? "selected" : ""}>${item.name}</option>`,
+        `<option value="${item.id}" ${item.id === state.selectedUserId ? "selected" : ""}>${item.username || item.name}</option>`,
     )
     .join("");
 }
 
 function populatePlanSelect() {
-  const select = document.getElementById("plan-select");
-  if (!select) {
-    return;
-  }
-
-  select.innerHTML = state.plans.length
+  const planSelect = document.getElementById("plan-select");
+  const assignmentSelect = document.getElementById("assignment-program-select");
+  const options = state.plans.length
     ? state.plans
         .map((plan) => `<option value="${plan.id}">${plan.title}</option>`)
         .join("")
     : '<option value="">No plans available</option>';
+
+  if (planSelect) {
+    planSelect.innerHTML = options;
+  }
+  if (assignmentSelect) {
+    assignmentSelect.innerHTML = options;
+  }
 }
 
 function renderUsers(users) {
@@ -92,19 +97,21 @@ function renderUsers(users) {
         .map(
           (userItem) => `
             <tr>
-              <td><a href="#" onclick="selectUser(${userItem.id}); return false;">${userItem.name}</a></td>
+              <td>${userItem.username || "-"}</td>
+              <td><a href="#" onclick="selectUser(${userItem.id}); return false;">${userItem.username || userItem.name}</a></td>
               <td>${userItem.email}</td>
               <td>${userItem.role}</td>
               <td>${userItem.is_active ? "Active" : "Inactive"}</td>
               <td class="actions">
                 <button onclick="editUser(${JSON.stringify(userItem)})">Edit</button>
                 <button onclick="resetPassword(${userItem.id})">Reset password</button>
+                <button class="danger" onclick="deleteUser(${userItem.id})">Delete</button>
               </td>
             </tr>
           `,
         )
         .join("")
-    : '<tr><td colspan="5" class="muted">No users found</td></tr>';
+    : '<tr><td colspan="6" class="muted">No users found</td></tr>';
 
   populateUserSelect("plan-user-select");
 }
@@ -128,6 +135,7 @@ function renderPrograms(programs) {
               <td class="actions">
                 <button onclick="editProgram(${JSON.stringify(program)})">Edit</button>
                 <button onclick="selectPlan(${program.id})">Use</button>
+                <button class="danger" onclick="deleteProgram(${program.id})">Delete</button>
               </td>
             </tr>
           `,
@@ -154,11 +162,15 @@ function renderExercises(exercises) {
         <td>${exercise.category || "-"}</td>
         <td>${exercise.equipment || "-"}</td>
         <td>${exercise.difficulty || "-"}</td>
+        <td class="actions">
+          <button onclick="editExercise(${JSON.stringify(exercise)})">Edit</button>
+          <button class="danger" onclick="deleteExercise(${exercise.id})">Delete</button>
+        </td>
       </tr>
     `,
         )
         .join("")
-    : '<tr><td colspan="4" class="muted">No exercises found</td></tr>';
+    : '<tr><td colspan="5" class="muted">No exercises found</td></tr>';
 
   const exerciseSelect = document.getElementById("exercise-select");
   exerciseSelect.innerHTML = exercises
@@ -169,6 +181,7 @@ function renderExercises(exercises) {
 }
 
 function renderAssignments(assignments) {
+  state.assignments = assignments;
   const tbody = document.getElementById("assignments-table");
   if (!tbody) {
     return;
@@ -185,6 +198,7 @@ function renderAssignments(assignments) {
               <td>${assignment.due_date || "-"}</td>
               <td class="actions">
                 <button onclick="editAssignment(${JSON.stringify(assignment)})">Edit</button>
+                <button class="danger" onclick="deleteAssignment(${assignment.id})">Delete</button>
               </td>
             </tr>
           `,
@@ -234,19 +248,20 @@ function renderSelectedUser() {
     return;
   }
 
-  const assignments = state.plans.filter(
-    (plan) =>
-      plan.client_id === state.selectedUserId ||
-      plan.assigned_by === state.selectedUserId ||
-      plan.client_name === user.name,
+  const assignments = state.assignments.filter(
+    (assignment) =>
+      assignment.client_id === state.selectedUserId ||
+      assignment.client_username === user.username ||
+      assignment.client_name === user.name,
   );
   const historyEntries = state.history.filter(
     (entry) =>
-      entry.client_id === state.selectedUserId || entry.user_name === user.name,
+      entry.client_id === state.selectedUserId || entry.user_name === user.username || entry.user_name === user.name,
   );
 
   container.innerHTML = `
-    <strong>${user.name}</strong><br/>
+    <strong>${user.username || user.name}</strong><br/>
+    <span>Username: ${user.username || "-"}</span><br/>
     <span>Email: ${user.email}</span><br/>
     <span>Role: ${user.role}</span><br/>
     <span>Active: ${user.is_active ? "Yes" : "No"}</span><br/>
@@ -280,17 +295,26 @@ async function createExercise(event) {
   event.preventDefault();
   const form = event.target;
   const payload = Object.fromEntries(new FormData(form).entries());
+  const exerciseId = payload.exercise_id;
+  delete payload.exercise_id;
 
-  const result = await api("/exercises", {
-    method: "POST",
-    body: JSON.stringify({
-      name: payload.name,
-      description: payload.description,
-      category: payload.category,
-      equipment: payload.equipment,
-      difficulty: payload.difficulty,
-    }),
-  });
+  const exercisePayload = {
+    name: payload.name,
+    description: payload.description,
+    category: payload.category,
+    equipment: payload.equipment,
+    difficulty: payload.difficulty,
+  };
+
+  const result = exerciseId
+    ? await api(`/exercises/${exerciseId}`, {
+        method: "PUT",
+        body: JSON.stringify(exercisePayload),
+      })
+    : await api("/exercises", {
+        method: "POST",
+        body: JSON.stringify(exercisePayload),
+      });
 
   alert(result.message || "Exercise saved");
   form.reset();
@@ -409,12 +433,25 @@ async function createAssignment(event) {
 function editUser(user) {
   const form = document.getElementById("create-user-form");
   form.user_id.value = user.id;
+  form.username.value = user.username || "";
   form.name.value = user.name || "";
   form.email.value = user.email || "";
   form.role.value = user.role || "client";
   form.trainer_id.value = user.trainer_id || "";
   form.is_active.value = user.is_active ? "true" : "false";
   form.is_admin.value = user.is_admin ? "true" : "false";
+}
+
+async function deleteUser(userId) {
+  if (!confirm("Delete this user?")) {
+    return;
+  }
+
+  const result = await api(`/users/${userId}`, {
+    method: "DELETE",
+  });
+  alert(result.message || "User deleted");
+  loadDashboard();
 }
 
 function editProgram(program) {
@@ -427,6 +464,16 @@ function editProgram(program) {
   form.status.value = program.status || "assigned";
 }
 
+function editExercise(exercise) {
+  const form = document.getElementById("create-exercise-form");
+  form.exercise_id.value = exercise.id;
+  form.name.value = exercise.name || "";
+  form.category.value = exercise.category || "";
+  form.equipment.value = exercise.equipment || "";
+  form.difficulty.value = exercise.difficulty || "beginner";
+  form.description.value = exercise.description || "";
+}
+
 function editAssignment(assignment) {
   const form = document.getElementById("create-assignment-form");
   form.assignment_id.value = assignment.id;
@@ -435,6 +482,42 @@ function editAssignment(assignment) {
   form.due_date.value = assignment.due_date || "";
   form.status.value = assignment.status || "assigned";
   form.notes.value = assignment.notes || "";
+}
+
+async function deleteAssignment(assignmentId) {
+  if (!confirm("Delete this assignment?")) {
+    return;
+  }
+
+  const result = await api(`/assignments/${assignmentId}`, {
+    method: "DELETE",
+  });
+  alert(result.message || "Assignment deleted");
+  loadDashboard();
+}
+
+async function deleteProgram(programId) {
+  if (!confirm("Delete this program?")) {
+    return;
+  }
+
+  const result = await api(`/programs/${programId}`, {
+    method: "DELETE",
+  });
+  alert(result.message || "Program deleted");
+  loadDashboard();
+}
+
+async function deleteExercise(exerciseId) {
+  if (!confirm("Delete this exercise?")) {
+    return;
+  }
+
+  const result = await api(`/exercises/${exerciseId}`, {
+    method: "DELETE",
+  });
+  alert(result.message || "Exercise deleted");
+  loadDashboard();
 }
 
 async function resetPassword(userId) {
@@ -468,6 +551,9 @@ document
 document
   .getElementById("cancel-assignment-edit")
   ?.addEventListener("click", () => createAssignmentForm?.reset());
+document
+  .getElementById("cancel-exercise-edit")
+  ?.addEventListener("click", () => createExerciseForm?.reset());
 document.querySelectorAll(".tab").forEach((tab) => {
   tab.addEventListener("click", () => {
     document

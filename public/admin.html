@@ -110,6 +110,11 @@
         margin-right: 8px;
         padding: 6px 10px;
       }
+      .actions button.danger,
+      button.danger {
+        background: #dc2626;
+        color: #fff;
+      }
       .section-title {
         display: flex;
         justify-content: space-between;
@@ -171,6 +176,7 @@
         <form id="create-user-form">
           <input type="hidden" name="user_id" />
           <label>Name<input name="name" required /></label>
+          <label>Username<input name="username" placeholder="Optional" /></label>
           <label>Email<input type="email" name="email" required /></label>
           <label>Password<input type="password" name="password" /></label>
           <label
@@ -202,15 +208,19 @@
         <table>
           <thead>
             <tr>
+              <th>Username</th>
               <th>Name</th>
               <th>Email</th>
               <th>Role</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
-          </thead>
           <tbody id="users-table"></tbody>
         </table>
+        <div class="card">
+          <h3>Delete user</h3>
+          <p class="muted">Use the row delete button to remove a user account.</p>
+        </div>
       </section>
 
       <section id="plans-panel" class="panel">
@@ -270,6 +280,7 @@
               <th>Assigned to</th>
               <th>Status</th>
               <th>Due</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="plans-table"></tbody>
@@ -287,6 +298,33 @@
           </thead>
           <tbody id="assignments-table"></tbody>
         </table>
+        <div class="card">
+          <h3>3. Edit assignment</h3>
+          <p class="muted">
+            Use the assignment table edit button to load a record here.
+          </p>
+          <form id="create-assignment-form">
+            <input type="hidden" name="assignment_id" />
+            <label>Client ID<input name="client_id" required /></label>
+            <label
+              >Program<select id="assignment-program-select" name="workout_program_id"></select></label
+            >
+            <label>Due date<input type="date" name="due_date" /></label>
+            <label
+              >Status<select name="status">
+                <option value="assigned">Assigned</option>
+                <option value="in_progress">In Progress</option>
+                <option value="completed">Completed</option>
+                <option value="paused">Paused</option>
+              </select></label
+            >
+            <textarea name="notes" placeholder="Assignment notes"></textarea>
+            <button type="submit">Save assignment</button>
+            <button type="button" id="cancel-assignment-edit" class="secondary">
+              Cancel
+            </button>
+          </form>
+        </div>
       </section>
 
       <section id="exercises-panel" class="panel">
@@ -305,8 +343,12 @@
               <option value="advanced">Advanced</option>
             </select></label
           >
-          <textarea name="description" placeholder="Description"></textarea>
+            <input type="hidden" name="exercise_id" />
+            <textarea name="description" placeholder="Description"></textarea>
           <button type="submit">Save exercise</button>
+            <button type="button" id="cancel-exercise-edit" class="secondary">
+              Cancel
+            </button>
         </form>
         <table>
           <thead>
@@ -315,6 +357,7 @@
               <th>Category</th>
               <th>Equipment</th>
               <th>Difficulty</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="exercises-table"></tbody>

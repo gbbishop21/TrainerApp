@@ -1,12 +1,21 @@
 const Client = require("../models/Client");
+const WorkoutProgram = require("../models/WorkoutProgram");
+const Assignment = require("../models/Assignment");
 const { hashPassword } = require("../utils/password");
 
 async function dashboard(req, res, next) {
   try {
-    const clients = await Client.listClientsForTrainer(req.user.id, {
+    const [clients, programs, assignments] = await Promise.all([
+      Client.listClientsForTrainer(req.user.id, {
       limit: 5,
       offset: 0,
-    });
+      }),
+      WorkoutProgram.listProgramsForTrainer(req.user.id, {
+        limit: 5,
+        offset: 0,
+      }),
+      Assignment.listAssignmentsForTrainer(req.user.id),
+    ]);
 
     return res.json({
       success: true,
@@ -14,11 +23,17 @@ async function dashboard(req, res, next) {
       data: {
         trainer: {
           id: req.user.id,
+          username: req.user.username,
           name: req.user.name,
           email: req.user.email,
           role: req.user.role,
         },
         clientCount: clients.length,
+        programCount: programs.length,
+        assignmentCount: assignments.length,
+        clients,
+        programs,
+        assignments,
       },
     });
   } catch (error) {

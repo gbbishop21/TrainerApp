@@ -27,6 +27,7 @@ async function assignProgramToClient({
 async function listAssignmentsForTrainer(trainerId) {
   const [rows] = await query(
     `SELECT cwa.id, cwa.client_id, cwa.workout_program_id, cwa.assigned_by, cwa.assigned_at, cwa.due_date, cwa.status, cwa.notes,
+            u.username AS client_username,
             u.name AS client_name,
             wp.title AS program_title
      FROM client_workout_assignments cwa
@@ -42,8 +43,10 @@ async function listAssignmentsForTrainer(trainerId) {
 async function listAssignmentsForAdmin() {
   const [rows] = await query(
     `SELECT cwa.id, cwa.client_id, cwa.workout_program_id, cwa.assigned_by, cwa.assigned_at, cwa.due_date, cwa.status, cwa.notes,
+            client.username AS client_username,
             client.name AS client_name,
             wp.title AS program_title,
+            trainer.username AS trainer_username,
             trainer.name AS trainer_name
      FROM client_workout_assignments cwa
      JOIN users client ON client.id = cwa.client_id
@@ -54,8 +57,80 @@ async function listAssignmentsForAdmin() {
   return rows;
 }
 
+async function listAssignmentsForClient(clientId) {
+  const [rows] = await query(
+    `SELECT cwa.id, cwa.client_id, cwa.workout_program_id, cwa.assigned_by, cwa.assigned_at, cwa.due_date, cwa.status, cwa.notes,
+            wp.title AS program_title,
+            wp.description AS program_description,
+            trainer.username AS trainer_username,
+            trainer.name AS trainer_name
+     FROM client_workout_assignments cwa
+     JOIN workout_programs wp ON wp.id = cwa.workout_program_id
+     LEFT JOIN users trainer ON trainer.id = cwa.assigned_by
+     WHERE cwa.client_id = ?
+     ORDER BY cwa.assigned_at DESC`,
+    [clientId],
+  );
+
+  return rows;
+}
+
+async function updateAssignmentByAdmin(assignmentId, updates) {
+  const fields = [];
+  const values = [];
+
+  if (updates.client_id !== undefined) {
+    fields.push("client_id = ?");
+    values.push(updates.client_id);
+  }
+  if (updates.workout_program_id !== undefined) {
+    fields.push("workout_program_id = ?");
+    values.push(updates.workout_program_id);
+  }
+  if (updates.due_date !== undefined) {
+    fields.push("due_date = ?");
+    values.push(updates.due_date);
+  }
+  if (updates.status !== undefined) {
+    fields.push("status = ?");
+    values.push(updates.status);
+  }
+  if (updates.notes !== undefined) {
+    fields.push("notes = ?");
+    values.push(updates.notes);
+  }
+  if (updates.assigned_by !== undefined) {
+    fields.push("assigned_by = ?");
+    values.push(updates.assigned_by);
+  }
+
+  if (fields.length === 0) {
+    return false;
+  }
+
+  values.push(assignmentId);
+  const [result] = await query(
+    `UPDATE client_workout_assignments SET ${fields.join(", ")} WHERE id = ?`,
+    values,
+  );
+
+  return result.affectedRows > 0;
+}
+
+async function deleteAssignmentByAdmin(assignmentId) {
+  const [result] = await query(
+    "DELETE FROM client_workout_assignments WHERE id = ?",
+    [assignmentId],
+  );
+
+  return result.affectedRows > 0;
+}
+
 module.exports = {
   assignProgramToClient,
   listAssignmentsForTrainer,
   listAssignmentsForAdmin,
+  listAssignmentsForClient,
+  updateAssignmentByAdmin,
+  deleteAssignmentByAdmin,
 };

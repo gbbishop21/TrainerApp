@@ -8,7 +8,7 @@ process.env.DB_PASSWORD = process.env.DB_PASSWORD || "trainer_app_password";
 process.env.DB_NAME = process.env.DB_NAME || "trainer_management";
 
 const User = require("../models/User");
-const { query } = require("../config/database");
+const { query, close } = require("../config/database");
 
 function makeEmail() {
   return `persist-${Date.now()}-${Math.random().toString(16).slice(2)}@example.com`;
@@ -37,4 +37,8 @@ test("createUser rejects duplicate inserts instead of silently falling back to m
   );
 
   await query("DELETE FROM users WHERE email = ?", [email]);
+});
+
+test.after(async () => {
+  await close();
 });

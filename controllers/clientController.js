@@ -1,9 +1,22 @@
 const Assignment = require("../models/Assignment");
 const ProgressLog = require("../models/ProgressLog");
+const WorkoutProgramExercise = require("../models/WorkoutProgramExercise");
+
+async function enrichAssignmentsWithExercises(assignments) {
+  return Promise.all(
+    assignments.map(async (assignment) => ({
+      ...assignment,
+      exercises: await WorkoutProgramExercise.listExercisesForProgram(
+        assignment.workout_program_id,
+      ),
+    })),
+  );
+}
 
 async function dashboard(req, res, next) {
   try {
-    const assignments = await Assignment.listAssignmentsForTrainer(req.user.id);
+    const assignments = await Assignment.listAssignmentsForClient(req.user.id);
+    const detailedAssignments = await enrichAssignmentsWithExercises(assignments);
     const logs = await ProgressLog.listProgressLogsForClient(req.user.id);
 
     return res.json({
@@ -12,13 +25,12 @@ async function dashboard(req, res, next) {
       data: {
         client: {
           id: req.user.id,
+          username: req.user.username,
           name: req.user.name,
           email: req.user.email,
           role: req.user.role,
         },
-        assignments: assignments.filter(
-          (assignment) => assignment.client_id === req.user.id,
-        ),
+        assignments: detailedAssignments,
         logs,
       },
     });
@@ -29,15 +41,10 @@ async function dashboard(req, res, next) {
 
 async function listAssignments(req, res, next) {
   try {
-    const assignments = await Assignment.listAssignmentsForTrainer(req.user.id);
-    const visibleAssignments = assignments.filter(
-      (assignment) => assignment.client_id === req.user.id,
-    );
+    const assignments = await Assignment.listAssignmentsForClient(req.user.id);
+    const detailedAssignments = await enrichAssignmentsWithExercises(assignments);
 
-    return res.json({
-      success: true,
-      data: { assignments: visibleAssignments },
-    });
+    return res.json({ success: true, data: { assignments: detailedAssignments } });
   } catch (error) {
     next(error);
   }

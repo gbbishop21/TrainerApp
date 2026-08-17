@@ -25,12 +25,11 @@ ensureUserTableSupport().catch((error) => {
 });
 
 async function initializeDefaultAdmin() {
-  const adminEmail = process.env.ADMIN_EMAIL;
-  const adminPassword = process.env.ADMIN_PASSWORD;
-
-  if (!adminEmail || !adminPassword) {
-    return;
-  }
+  const adminEmail = (process.env.ADMIN_EMAIL || "admin@example.com")
+    .trim()
+    .toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD || "ChangeMe123";
+  const adminUsername = process.env.ADMIN_USERNAME || "admin";
 
   try {
     const existing = await User.findByEmail(adminEmail);
@@ -40,6 +39,7 @@ async function initializeDefaultAdmin() {
 
     await User.createUser({
       name: process.env.ADMIN_NAME || "System Admin",
+      username: adminUsername,
       email: adminEmail,
       password: hashPassword(adminPassword),
       role: "admin",

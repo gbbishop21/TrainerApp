@@ -19,7 +19,7 @@ router.get(
         User.listUsers({ limit: 10, offset: 0 }),
         WorkoutProgram.listProgramsForAdmin({ limit: 10, offset: 0 }),
         Assignment.listAssignmentsForAdmin(),
-        Exercise.listExercisesForTrainer(req.user.id, { limit: 10, offset: 0 }),
+        Exercise.listExercisesForAdmin({ limit: 10, offset: 0 }),
       ]);
 
       const history = [];
@@ -78,6 +78,7 @@ router.post(
   async (req, res, next) => {
     try {
       const {
+        username,
         name,
         email,
         password,
@@ -104,6 +105,7 @@ router.post(
       }
 
       const created = await User.createUser({
+        username,
         name,
         email,
         password: hashPassword(password),
@@ -196,6 +198,26 @@ router.put(
   },
 );
 
+router.delete(
+  "/users/:id",
+  authenticate,
+  requireRole("admin"),
+  async (req, res, next) => {
+    try {
+      const deleted = await User.deleteUserById(req.params.id);
+      if (!deleted) {
+        return res
+          .status(404)
+          .json({ success: false, message: "User not found" });
+      }
+
+      return res.json({ success: true, message: "User deleted" });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
 router.get(
   "/programs",
   authenticate,
@@ -212,6 +234,30 @@ router.get(
         offset,
       });
       return res.json({ success: true, data: { programs } });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+router.get(
+  "/assignments/:id",
+  authenticate,
+  requireRole("admin"),
+  async (req, res, next) => {
+    try {
+      const assignments = await Assignment.listAssignmentsForAdmin();
+      const assignment = assignments.find(
+        (item) => Number(item.id) === Number(req.params.id),
+      );
+
+      if (!assignment) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Assignment not found" });
+      }
+
+      return res.json({ success: true, data: { assignment } });
     } catch (error) {
       next(error);
     }
@@ -343,6 +389,50 @@ router.post(
   },
 );
 
+router.put(
+  "/assignments/:id",
+  authenticate,
+  requireRole("admin"),
+  async (req, res, next) => {
+    try {
+      const updated = await Assignment.updateAssignmentByAdmin(
+        req.params.id,
+        req.body,
+      );
+
+      if (!updated) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Assignment not found" });
+      }
+
+      return res.json({ success: true, message: "Assignment updated" });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+router.delete(
+  "/assignments/:id",
+  authenticate,
+  requireRole("admin"),
+  async (req, res, next) => {
+    try {
+      const deleted = await Assignment.deleteAssignmentByAdmin(req.params.id);
+      if (!deleted) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Assignment not found" });
+      }
+
+      return res.json({ success: true, message: "Assignment deleted" });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
 router.post(
   "/exercises",
   authenticate,
@@ -372,6 +462,74 @@ router.post(
           message: "Exercise created",
           data: { exercise },
         });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+router.get(
+  "/exercises",
+  authenticate,
+  requireRole("admin"),
+  async (req, res, next) => {
+    try {
+      const search = req.query.search || "";
+      const limit = Number(req.query.limit) || 50;
+      const offset = Number(req.query.offset) || 0;
+
+      const exercises = await Exercise.listExercisesForAdmin({
+        search,
+        limit,
+        offset,
+      });
+
+      return res.json({ success: true, data: { exercises } });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+router.put(
+  "/exercises/:id",
+  authenticate,
+  requireRole("admin"),
+  async (req, res, next) => {
+    try {
+      const updated = await Exercise.updateExerciseByAdmin(
+        req.params.id,
+        req.body,
+      );
+
+      if (!updated) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Exercise not found" });
+      }
+
+      return res.json({ success: true, message: "Exercise updated" });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+router.delete(
+  "/exercises/:id",
+  authenticate,
+  requireRole("admin"),
+  async (req, res, next) => {
+    try {
+      const deleted = await Exercise.deleteExerciseByAdmin(req.params.id);
+
+      if (!deleted) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Exercise not found" });
+      }
+
+      return res.json({ success: true, message: "Exercise deleted" });
     } catch (error) {
       next(error);
     }
