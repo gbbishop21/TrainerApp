@@ -3,7 +3,7 @@ const Exercise = require("../models/Exercise");
 async function listExercises(req, res, next) {
   try {
     const search = req.query.search || "";
-    const limit = Number(req.query.limit) || 20;
+    const limit = Number(req.query.limit) || 500;
     const offset = Number(req.query.offset) || 0;
 
     const exercises = await Exercise.listExercisesForTrainer(req.user.id, {

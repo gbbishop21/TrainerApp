@@ -5,33 +5,383 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Trainer Management System</title>
     <link rel="stylesheet" href="/css/styles.css" />
+    <link rel="stylesheet" href="/css/home.css" />
   </head>
-  <body>
-    <main class="app-shell">
-      <section class="hero-card">
+  <body class="home">
+    <header class="site-nav">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12" />
+          </svg>
+        </span>
+        Trainer Management
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#services">Services</a>
+        <a href="#exercises">Exercises</a>
+        <a href="#login">Login</a>
+      </nav>
+      <div class="nav-actions">
+        <button type="button" id="theme-toggle" class="theme-toggle">
+          🌙 Dark
+        </button>
+        <a href="#login" class="btn btn-primary btn-sm" data-auth-mode="login"
+          >Sign in</a
+        >
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Hero -->
+      <section class="hero">
         <div class="hero-copy">
           <p class="eyebrow">Performance • Coaching • Growth</p>
-          <h1>Trainer Management System</h1>
+          <h1>Train smarter.<br /><span class="accent">Coach better.</span></h1>
           <p class="hero-text">
-            Coordinate clients, programs, and progress from a calm, modern
-            dashboard built for coaching teams.
+            One place for trainers and clients to build programs, assign
+            workouts, and track every rep of progress.
           </p>
-          <ul class="feature-list">
-            <li>Secure sign-in for trainers, clients, and admins</li>
-            <li>Simple workout program and assignment workflows</li>
-            <li>Clear progress tracking and management tools</li>
+          <div class="hero-ctas">
+            <a href="#login" class="btn btn-primary" data-auth-mode="register"
+              >Get started</a
+            >
+            <a href="#services" class="btn btn-ghost">Explore services</a>
+          </div>
+          <ul class="hero-stats">
+            <li><strong>3</strong><span>Dashboards: trainer, client, admin</span></li>
+            <li><strong>1:1</strong><span>Trainer-to-client programming</span></li>
+            <li><strong>24/7</strong><span>Access to workouts and logs</span></li>
           </ul>
         </div>
-        <div class="auth-card">
-          <div class="theme-row">
-            <span class="helper-text"
-              >Admin users can sign in and access the management dashboard after
-              login.</span
-            >
-            <button type="button" id="theme-toggle" class="theme-toggle">
-              🌙 Dark
-            </button>
+
+        <div class="hero-visual" aria-hidden="true">
+          <div class="hero-ring"></div>
+          <svg class="figure figure-hero" viewBox="0 0 200 200">
+            <line class="floor" x1="20" y1="182" x2="180" y2="182" />
+            <polyline class="limb">
+              <animate attributeName="points" dur="3s" repeatCount="indefinite"
+                keyTimes="0;0.4;0.6;1" calcMode="spline"
+                keySplines="0.45 0 0.55 1;0 0 1 1;0.45 0 0.55 1"
+                values="116,181 100,180 109,146 76,134;116,181 100,180 100,145 100,110;116,181 100,180 100,145 100,110;116,181 100,180 109,146 76,134" />
+            </polyline>
+            <polyline class="limb">
+              <animate attributeName="points" dur="3s" repeatCount="indefinite"
+                keyTimes="0;0.4;0.6;1" calcMode="spline"
+                keySplines="0.45 0 0.55 1;0 0 1 1;0.45 0 0.55 1"
+                values="76,134 120,123;100,110 100,65;100,110 100,65;76,134 120,123" />
+            </polyline>
+            <polyline class="limb">
+              <animate attributeName="points" dur="3s" repeatCount="indefinite"
+                keyTimes="0;0.4;0.6;1" calcMode="spline"
+                keySplines="0.45 0 0.55 1;0 0 1 1;0.45 0 0.55 1"
+                values="120,123 120,143 120,163;100,65 100,85 100,105;100,65 100,85 100,105;120,123 120,143 120,163" />
+            </polyline>
+            <circle class="head" r="10">
+              <animate attributeName="cx" dur="3s" repeatCount="indefinite"
+                keyTimes="0;0.4;0.6;1" calcMode="spline"
+                keySplines="0.45 0 0.55 1;0 0 1 1;0.45 0 0.55 1"
+                values="134;100;100;134" />
+              <animate attributeName="cy" dur="3s" repeatCount="indefinite"
+                keyTimes="0;0.4;0.6;1" calcMode="spline"
+                keySplines="0.45 0 0.55 1;0 0 1 1;0.45 0 0.55 1"
+                values="119;50;50;119" />
+            </circle>
+            <g class="plate">
+              <circle r="17">
+                <animate attributeName="cx" dur="3s" repeatCount="indefinite"
+                  keyTimes="0;0.4;0.6;1" calcMode="spline"
+                  keySplines="0.45 0 0.55 1;0 0 1 1;0.45 0 0.55 1"
+                  values="120;100;100;120" />
+                <animate attributeName="cy" dur="3s" repeatCount="indefinite"
+                  keyTimes="0;0.4;0.6;1" calcMode="spline"
+                  keySplines="0.45 0 0.55 1;0 0 1 1;0.45 0 0.55 1"
+                  values="164;105;105;164" />
+              </circle>
+            </g>
+          </svg>
+          <div class="hero-chip chip-top">
+            <span class="dot"></span> Live session
           </div>
+          <div class="hero-chip chip-bottom">
+            Deadlift <strong>5 × 5</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- Services -->
+      <section id="services" class="section">
+        <div class="section-head">
+          <p class="eyebrow">What we offer</p>
+          <h2>Services built around your training</h2>
+          <p class="section-sub">
+            Whether you coach a roster of clients or you're chasing your next
+            PR, every tool you need is in one place.
+          </p>
+        </div>
+
+        <div class="service-grid">
+          <article class="service-card">
+            <div class="service-icon">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></svg>
+            </div>
+            <h3>1:1 personal coaching</h3>
+            <p>
+              Clients are paired with their own trainer, who plans, adjusts, and
+              checks in on every block of training.
+            </p>
+            <span class="service-tag">Clients</span>
+          </article>
+
+          <article class="service-card">
+            <div class="service-icon">
+              <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8M8 12h8M8 16h5" /></svg>
+            </div>
+            <h3>Custom workout programs</h3>
+            <p>
+              Build structured programs with sets, reps, and rest. Reuse them
+              across clients or tailor them to one person.
+            </p>
+            <span class="service-tag">Trainers</span>
+          </article>
+
+          <article class="service-card">
+            <div class="service-icon">
+              <svg viewBox="0 0 24 24"><path d="M3 20h18" /><path d="M6 16l4-5 3 3 5-7" /></svg>
+            </div>
+            <h3>Progress tracking</h3>
+            <p>
+              Log every session and watch strength, consistency, and milestones
+              trend upward over time.
+            </p>
+            <span class="service-tag">Clients</span>
+          </article>
+
+          <article class="service-card">
+            <div class="service-icon">
+              <svg viewBox="0 0 24 24"><path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12" /></svg>
+            </div>
+            <h3>Exercise library</h3>
+            <p>
+              A shared catalogue of movements with descriptions and cues, ready
+              to drop into any program.
+            </p>
+            <span class="service-tag">Trainers</span>
+          </article>
+
+          <article class="service-card">
+            <div class="service-icon">
+              <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3" /><circle cx="17" cy="9" r="2.5" /><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 15c3 0 6 1.5 6 4.5" /></svg>
+            </div>
+            <h3>Client management</h3>
+            <p>
+              See your whole roster at a glance, assign programs in a couple of
+              clicks, and keep everyone on track.
+            </p>
+            <span class="service-tag">Trainers</span>
+          </article>
+
+          <article class="service-card">
+            <div class="service-icon">
+              <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /><path d="M9 12l2 2 4-4" /></svg>
+            </div>
+            <h3>Secure team administration</h3>
+            <p>
+              Admins manage accounts and access, with role-based sign-in keeping
+              every dashboard private.
+            </p>
+            <span class="service-tag">Admins</span>
+          </article>
+        </div>
+      </section>
+
+      <!-- Exercises -->
+      <section id="exercises" class="section">
+        <div class="section-head">
+          <p class="eyebrow">In motion</p>
+          <h2>Moves you'll find in your programs</h2>
+          <p class="section-sub">
+            A sample of the movements trainers program every day.
+          </p>
+        </div>
+
+        <div class="exercise-grid">
+          <!-- Squat -->
+          <article class="exercise-card">
+            <svg class="figure" viewBox="0 0 200 200" role="img" aria-label="Animated figure doing a bodyweight squat">
+              <line class="floor" x1="40" y1="182" x2="160" y2="182" />
+              <polyline class="limb">
+                <animate attributeName="points" dur="2.4s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="116,181 100,180 100,145 100,110;116,181 100,180 117.5,149.7 83.7,140.6;116,181 100,180 100,145 100,110" />
+              </polyline>
+              <polyline class="limb">
+                <animate attributeName="points" dur="2.4s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="100,110 100,65;83.7,140.6 112.6,106.1;100,110 100,65" />
+              </polyline>
+              <polyline class="limb">
+                <animate attributeName="points" dur="2.4s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="100,65 118,66 136,66;112.6,106.1 130.6,106.1 148.6,106.1;100,65 118,66 136,66" />
+              </polyline>
+              <circle class="head" r="10">
+                <animate attributeName="cx" dur="2.4s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="100;122.2;100" />
+                <animate attributeName="cy" dur="2.4s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="50;94.6;50" />
+              </circle>
+            </svg>
+            <div class="exercise-meta">
+              <h3>Bodyweight squat</h3>
+              <p>Legs • Glutes • Core</p>
+              <span class="reps">3 × 15</span>
+            </div>
+          </article>
+
+          <!-- Push-up -->
+          <article class="exercise-card">
+            <svg class="figure" viewBox="0 0 200 200" role="img" aria-label="Animated figure doing a push-up">
+              <line class="floor" x1="20" y1="182" x2="180" y2="182" />
+              <polyline class="limb">
+                <animate attributeName="points" dur="2s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="40,178 65,168.5 90,159;40,178 65,174.8 90,171.5;40,178 65,168.5 90,159" />
+              </polyline>
+              <polyline class="limb">
+                <animate attributeName="points" dur="2s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="90,159 140,140;90,171.5 140,165;90,159 140,140" />
+              </polyline>
+              <polyline class="limb">
+                <animate attributeName="points" dur="2s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="140,140 140,160 140,180;140,165 121.5,172.5 140,180;140,140 140,160 140,180" />
+              </polyline>
+              <circle class="head" r="10">
+                <animate attributeName="cx" dur="2s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="154;155;154" />
+                <animate attributeName="cy" dur="2s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="133;160;133" />
+              </circle>
+            </svg>
+            <div class="exercise-meta">
+              <h3>Push-up</h3>
+              <p>Chest • Shoulders • Triceps</p>
+              <span class="reps">4 × 12</span>
+            </div>
+          </article>
+
+          <!-- Jumping jacks -->
+          <article class="exercise-card">
+            <svg class="figure" viewBox="0 0 200 200" role="img" aria-label="Animated figure doing jumping jacks">
+              <line class="floor" x1="40" y1="182" x2="160" y2="182" />
+              <polyline class="limb">
+                <animate attributeName="points" dur="1.2s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="94,180 96,150 100,120 104,150 106,180;72,180 85,148 100,118 115,148 128,180;94,180 96,150 100,120 104,150 106,180" />
+              </polyline>
+              <polyline class="limb">
+                <animate attributeName="points" dur="1.2s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="100,120 100,78;100,118 100,76;100,120 100,78" />
+              </polyline>
+              <polyline class="limb">
+                <animate attributeName="points" dur="1.2s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="88,122 90,100 100,80 110,100 112,122;70,36 80,58 100,78 120,58 130,36;88,122 90,100 100,80 110,100 112,122" />
+              </polyline>
+              <circle class="head" cx="100" r="10">
+                <animate attributeName="cy" dur="1.2s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="64;62;64" />
+              </circle>
+            </svg>
+            <div class="exercise-meta">
+              <h3>Jumping jacks</h3>
+              <p>Cardio • Full body</p>
+              <span class="reps">60 sec</span>
+            </div>
+          </article>
+
+          <!-- Overhead press -->
+          <article class="exercise-card">
+            <svg class="figure" viewBox="0 0 200 200" role="img" aria-label="Animated figure doing a barbell overhead press">
+              <line class="floor" x1="40" y1="182" x2="160" y2="182" />
+              <polyline class="limb" points="90,180 92,150 100,122 108,150 110,180" />
+              <polyline class="limb" points="100,122 100,80" />
+              <polyline class="limb">
+                <animate attributeName="points" dur="2.2s" repeatCount="indefinite"
+                  keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                  values="79,80 72,100 86,80 114,80 128,100 121,80;82,32 83,56 86,80 114,80 117,56 118,32;79,80 72,100 86,80 114,80 128,100 121,80" />
+              </polyline>
+              <circle class="head" cx="100" cy="64" r="10" />
+              <g class="bar">
+                <line x1="56" x2="144">
+                  <animate attributeName="y1" dur="2.2s" repeatCount="indefinite"
+                    keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                    values="80;32;80" />
+                  <animate attributeName="y2" dur="2.2s" repeatCount="indefinite"
+                    keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                    values="80;32;80" />
+                </line>
+                <line class="bar-plate" x1="62" x2="62">
+                  <animate attributeName="y1" dur="2.2s" repeatCount="indefinite"
+                    keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                    values="70;22;70" />
+                  <animate attributeName="y2" dur="2.2s" repeatCount="indefinite"
+                    keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                    values="90;42;90" />
+                </line>
+                <line class="bar-plate" x1="138" x2="138">
+                  <animate attributeName="y1" dur="2.2s" repeatCount="indefinite"
+                    keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                    values="70;22;70" />
+                  <animate attributeName="y2" dur="2.2s" repeatCount="indefinite"
+                    keyTimes="0;0.5;1" calcMode="spline" keySplines="0.45 0 0.55 1;0.45 0 0.55 1"
+                    values="90;42;90" />
+                </line>
+              </g>
+            </svg>
+            <div class="exercise-meta">
+              <h3>Overhead press</h3>
+              <p>Shoulders • Triceps • Core</p>
+              <span class="reps">5 × 5</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Login -->
+      <section id="login" class="section login-section">
+        <div class="login-copy">
+          <p class="eyebrow">Members area</p>
+          <h2>Sign in to your dashboard</h2>
+          <p class="section-sub">
+            One login, three experiences. You'll land on the right dashboard
+            for your role.
+          </p>
+          <ul class="role-list">
+            <li>
+              <span class="role-badge">Trainer</span>
+              Manage clients, build programs, and assign workouts.
+            </li>
+            <li>
+              <span class="role-badge">Client</span>
+              View your plan, log sessions, and track progress.
+            </li>
+            <li>
+              <span class="role-badge">Admin</span>
+              Oversee accounts and keep the platform running.
+            </li>
+          </ul>
+        </div>
+
+        <div class="auth-card">
           <div class="auth-toggle">
             <button type="button" class="switch-btn active" data-mode="login">
               Login
@@ -44,11 +394,11 @@
           <form id="login-form" class="auth-form">
             <label>
               Email
-              <input type="email" id="email" required />
+              <input type="email" id="email" autocomplete="email" required />
             </label>
             <label>
               Password
-              <input type="password" id="password" required />
+              <input type="password" id="password" autocomplete="current-password" required />
             </label>
             <button type="submit">Sign in</button>
           </form>
@@ -80,11 +430,11 @@
             </label>
             <label>
               Email
-              <input type="email" id="register-email" required />
+              <input type="email" id="register-email" autocomplete="email" required />
             </label>
             <label>
               Password
-              <input type="password" id="register-password" required />
+              <input type="password" id="register-password" autocomplete="new-password" required />
             </label>
             <label data-register-field="trainer_username" class="register-field">
               Trainer username
@@ -97,10 +447,15 @@
             <button type="submit">Create account</button>
           </form>
 
-          <p id="form-message" class="form-message"></p>
+          <p id="form-message" class="form-message" role="status"></p>
         </div>
       </section>
     </main>
+
+    <footer class="site-footer">
+      <span>© Trainer Management System</span>
+      <a href="#top">Back to top ↑</a>
+    </footer>
 
     <script src="/js/app.js"></script>
   </body>

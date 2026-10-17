@@ -26,6 +26,11 @@ async function authenticate(req, res, next) {
         .status(401)
         .json({ success: false, message: "User not found" });
     }
+    if (user.is_active !== undefined && !user.is_active) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Account deactivated" });
+    }
 
     const effectiveRole = getEffectiveRole(user);
     req.user = {

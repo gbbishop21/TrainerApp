@@ -5,66 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Trainer Dashboard</title>
     <link rel="stylesheet" href="/css/styles.css" />
-    <style>
-      .dashboard-shell {
-        width: min(1320px, 100%);
-        margin: 0 auto;
-        align-items: start;
-        justify-items: stretch;
-        gap: 20px;
-      }
-      .dashboard-shell .hero-card,
-      .dashboard-shell .card {
-        width: 100%;
-      }
-      .grid-2 {
-        width: 100%;
-        display: grid;
-        gap: 20px;
-        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      }
-      .card {
-        padding: 24px;
-        border-radius: 20px;
-        background: rgba(9, 20, 36, 0.9);
-        border: 1px solid var(--border);
-        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
-      }
-      .section-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 12px;
-        margin-bottom: 14px;
-      }
-      .stack,
-      .stack-form {
-        display: grid;
-        gap: 12px;
-      }
-      .stack-form textarea {
-        min-height: 100px;
-      }
-      .mini-card {
-        padding: 16px;
-        border-radius: 16px;
-        background: rgba(255, 255, 255, 0.04);
-        border: 1px solid var(--border);
-      }
-      .pill {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 4px 10px;
-        border-radius: 999px;
-        font-size: 0.8rem;
-        background: rgba(79, 140, 255, 0.16);
-        color: #9ec0ff;
-      }
-      .muted {
-        color: var(--muted);
-      }
-    </style>
+    <link rel="stylesheet" href="/css/dashboard.css" />
   </head>
   <body>
     <main class="app-shell dashboard-shell">
@@ -72,78 +13,198 @@
         <div>
           <span class="pill">Trainer view</span>
           <h1>Trainer Dashboard</h1>
-          <p>Manage clients, assign programs, and track adherence from one place.</p>
-          <p id="trainer-info"></p>
+          <p>Build programs, assign them to clients, and follow every session they log.</p>
+          <p id="trainer-info" class="muted"></p>
         </div>
         <div class="auth-card">
-          <h2>Quick Actions</h2>
+          <div class="section-header">
+            <h2>At a glance</h2>
+            <div class="header-actions">
+              <span id="unit-toggle"></span>
+              <button id="sign-out-btn" type="button" class="btn-secondary">Sign out</button>
+            </div>
+          </div>
           <ul id="trainer-summary"></ul>
         </div>
       </section>
 
-      <section class="grid-2">
+      <nav class="tab-bar" aria-label="Dashboard sections">
+        <button type="button" class="tab-btn active" data-tab="clients">Clients</button>
+        <button type="button" class="tab-btn" data-tab="programs">Programs</button>
+        <button type="button" class="tab-btn" data-tab="library">Exercise library</button>
+        <button type="button" class="tab-btn" data-tab="activity">Client activity</button>
+      </nav>
+
+      <!-- Clients -->
+      <section class="tab-panel" data-panel="clients">
+        <section class="grid-2">
+          <section class="card">
+            <div class="section-header">
+              <h2>Clients</h2>
+              <button id="refresh-trainer-btn" type="button" class="btn-secondary">Refresh</button>
+            </div>
+            <div id="trainer-clients" class="stack"></div>
+          </section>
+
+          <section class="card">
+            <h2>Assign a program</h2>
+            <form id="assign-program-form" class="stack-form">
+              <label>Client<select name="client_id" id="trainer-client-select" required></select></label>
+              <label>Program<select name="workout_program_id" id="trainer-program-select" required></select></label>
+              <label>Due date<input type="date" name="due_date" /></label>
+              <label>Notes for the client<textarea name="notes" placeholder="e.g. 3 sessions per week, rotate workouts"></textarea></label>
+              <button type="submit">Assign program</button>
+            </form>
+          </section>
+        </section>
+
+        <section class="grid-2">
+          <section class="card">
+            <h2>Assignments</h2>
+            <div id="trainer-assignments" class="stack"></div>
+          </section>
+
+          <section class="card">
+            <h2>Create client</h2>
+            <form id="create-client-form" class="stack-form">
+              <label>Name<input name="name" required /></label>
+              <label>Email<input type="email" name="email" required /></label>
+              <label>Password<input type="password" name="password" required /></label>
+              <button type="submit">Create client</button>
+            </form>
+          </section>
+        </section>
+      </section>
+
+      <!-- Programs -->
+      <section class="tab-panel" data-panel="programs" hidden>
         <section class="card">
           <div class="section-header">
-            <h2>Clients</h2>
-            <button id="refresh-trainer-btn" type="button">Refresh</button>
+            <div>
+              <h2>My programs</h2>
+              <p class="muted small" style="margin: 4px 0 0">Programs you created or copied. Pick one to edit it below.</p>
+            </div>
           </div>
-          <div id="trainer-clients" class="stack"></div>
+          <div id="my-programs" class="program-grid"></div>
+        </section>
+
+        <section id="builder-card" class="card">
+          <div class="section-header">
+            <div>
+              <h2 id="builder-title">Program builder</h2>
+              <p id="builder-sub" class="muted small" style="margin: 4px 0 0"></p>
+            </div>
+            <label class="switch" id="share-switch">
+              <input type="checkbox" id="share-toggle" />
+              <span class="switch-track" aria-hidden="true"></span>
+              <span>Share with all trainers</span>
+            </label>
+          </div>
+          <p id="share-note" class="muted small"></p>
+          <div id="program-builder"></div>
+        </section>
+
+        <section class="grid-2">
+          <section class="card">
+            <h2>Add exercise to a workout</h2>
+            <form id="add-exercise-form" class="stack-form">
+              <label>Workout<select name="workout_id" id="add-exercise-workout" required></select></label>
+              <label>Find exercise<input type="search" id="add-exercise-search" placeholder="Search by name, category, or equipment" /></label>
+              <label>Exercise<select name="exercise_id" id="add-exercise-select" required></select></label>
+              <div class="form-row">
+                <label>Sets<input type="number" name="sets" min="1" value="3" required /></label>
+                <label>Reps<input name="reps" value="10" placeholder="10 or 8-12" required /></label>
+                <label><span>Weight (<span data-unit-label>kg</span>)</span><input type="number" name="target_weight" min="0" step="any" placeholder="Optional" /></label>
+                <label>Rest (s)<input type="number" name="rest_seconds" min="0" step="15" placeholder="90" /></label>
+              </div>
+              <label>Coaching notes<input name="notes" placeholder="e.g. 2 second pause at the bottom" /></label>
+              <button type="submit">Add exercise</button>
+            </form>
+          </section>
+
+          <section class="card stack">
+            <section>
+              <h2>Add a workout</h2>
+              <form id="add-workout-form" class="stack-form">
+                <label>Workout name<input name="name" placeholder="e.g. Day A – Lower body" required /></label>
+                <button type="submit">Add workout to program</button>
+              </form>
+            </section>
+            <section>
+              <h2>New program</h2>
+              <form id="create-program-form" class="stack-form">
+                <label>Title<input name="title" required /></label>
+                <label>Description<textarea name="description"></textarea></label>
+                <button type="submit">Create program</button>
+              </form>
+            </section>
+          </section>
         </section>
 
         <section class="card">
-          <h2>Create client</h2>
-          <form id="create-client-form" class="stack-form">
-            <label>Name<input name="name" required /></label>
-            <label>Email<input type="email" name="email" required /></label>
-            <label>Password<input type="password" name="password" required /></label>
-            <button type="submit">Create client</button>
+          <div class="section-header">
+            <div>
+              <h2>Shared library</h2>
+              <p class="muted small" style="margin: 4px 0 0">Programs other trainers have chosen to share. Copy one to make it your own — the original stays theirs.</p>
+            </div>
+            <input type="search" id="shared-search" placeholder="Search shared programs" style="max-width: 260px" />
+          </div>
+          <div id="shared-programs" class="program-grid"></div>
+          <div id="shared-preview"></div>
+        </section>
+      </section>
+
+      <!-- Exercise library -->
+      <section class="tab-panel" data-panel="library" hidden>
+        <section class="card">
+            <div class="section-header">
+              <h2>Exercise library</h2>
+              <span id="library-count" class="muted small"></span>
+            </div>
+            <div class="library-filters">
+              <input type="search" id="library-search" placeholder="Search exercises" />
+              <select id="library-category"></select>
+            </div>
+            <div id="library-list" class="library-grid"></div>
+        </section>
+        <section class="card">
+          <h2>Create your own exercise</h2>
+          <form id="create-exercise-form" class="stack-form">
+            <div class="form-row">
+              <label>Name<input name="name" required /></label>
+              <label>Category<input name="category" list="category-options" placeholder="e.g. Lower Body" /></label>
+              <label>Equipment<input name="equipment" placeholder="e.g. Dumbbell" /></label>
+              <label>Difficulty
+                <select name="difficulty">
+                  <option value="beginner">Beginner</option>
+                  <option value="intermediate">Intermediate</option>
+                  <option value="advanced">Advanced</option>
+                </select>
+              </label>
+            </div>
+            <label>Description / cues<textarea name="description"></textarea></label>
+            <datalist id="category-options"></datalist>
+            <button type="submit">Save exercise</button>
           </form>
         </section>
       </section>
 
-      <section class="grid-2">
+      <!-- Activity -->
+      <section class="tab-panel" data-panel="activity" hidden>
         <section class="card">
-          <h2>Create program</h2>
-          <form id="create-program-form" class="stack-form">
-            <label>Title<input name="title" required /></label>
-            <label>Description<textarea name="description"></textarea></label>
-            <button type="submit">Create program</button>
-          </form>
-        </section>
-
-        <section class="card">
-          <h2>Assign program</h2>
-          <form id="assign-program-form" class="stack-form">
-            <label>Client<select name="client_id" id="trainer-client-select"></select></label>
-            <label>Program<select name="workout_program_id" id="trainer-program-select"></select></label>
-            <label>Due date<input type="date" name="due_date" /></label>
-            <label>Status<select name="status">
-              <option value="assigned">Assigned</option>
-              <option value="in_progress">In progress</option>
-              <option value="completed">Completed</option>
-              <option value="paused">Paused</option>
-            </select></label>
-            <label>Notes<textarea name="notes"></textarea></label>
-            <button type="submit">Assign program</button>
-          </form>
-        </section>
-      </section>
-
-      <section class="card">
-        <h2>Programs and assignments</h2>
-        <div class="grid-2">
-          <div>
-            <h3>Programs</h3>
-            <div id="trainer-programs" class="stack"></div>
+          <div class="section-header">
+            <h2>Completed workouts</h2>
+            <label class="header-actions">
+              <span class="muted small">Client</span>
+              <select id="activity-client-select"></select>
+            </label>
           </div>
-          <div>
-            <h3>Assignments</h3>
-            <div id="trainer-assignments" class="stack"></div>
-          </div>
-        </div>
+          <div id="activity-list" class="stack"></div>
+        </section>
       </section>
     </main>
 
+    <script src="/js/dashboard-common.js"></script>
     <script src="/js/trainer-dashboard.js"></script>
   </body>
 </html>

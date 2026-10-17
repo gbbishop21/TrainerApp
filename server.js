@@ -8,6 +8,7 @@ const errorHandler = require("./middleware/errorHandler");
 const {
   getStatusMessage,
   ensureUserTableSupport,
+  ensureTrainingSupport,
 } = require("./config/database");
 const User = require("./models/User");
 const { hashPassword } = require("./utils/password");
@@ -20,9 +21,11 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, "public")));
-ensureUserTableSupport().catch((error) => {
-  console.warn("Database initialization warning:", error.message);
-});
+ensureUserTableSupport()
+  .then(ensureTrainingSupport)
+  .catch((error) => {
+    console.warn("Database initialization warning:", error.message);
+  });
 
 async function initializeDefaultAdmin() {
   const adminEmail = (process.env.ADMIN_EMAIL || "admin@example.com")

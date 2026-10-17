@@ -1,143 +1,706 @@
-const token = localStorage.getItem("token");
 const user = JSON.parse(localStorage.getItem("user") || "{}");
 
-const info = document.getElementById("client-info");
-const summary = document.getElementById("client-summary");
-const assignmentsContainer = document.getElementById("client-assignments");
-const progressContainer = document.getElementById("client-progress");
-const progressForm = document.getElementById("progress-form");
-
-if (!token || !user.id || user.role !== "client") {
+if (!localStorage.getItem("token") || !user.id || user.role !== "client") {
   window.location.href = "/";
 }
 
-function api(path, options = {}) {
-  return fetch(`/client${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-      ...(options.headers || {}),
-    },
-  }).then(async (response) => {
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new Error(result.message || "Request failed");
-    }
-    return result;
+const $ = (id) => document.getElementById(id);
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const state = {
+  assignments: [],
+  sessions: [],
+  logs: [],
+  stats: null,
+  selectedAssignmentId: null,
+  selectedWorkoutId: null,
+  openExerciseId: null,
+  // In-progress workout: program_exercise_id -> { done, note, sets: [{ weight_kg, reps }] }
+  // Weights are kept in kg ("" when blank) so a unit switch never changes them.
+  entries: new Map(),
+};
+
+/* ---------- Per-device storage (draft workouts, logging mode) ---------- */
+
+function storageGet(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function storageSet(key, value) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage unavailable (private mode); drafts just won't survive a reload.
+  }
+}
+
+const modeKey = `trainerapp:log-mode:${user.id}`;
+const draftKey = () => `trainerapp:draft:${user.id}:${state.selectedAssignmentId}:${state.selectedWorkoutId}`;
+
+let mode = storageGet(modeKey, "simple") === "advanced" ? "advanced" : "simple";
+
+function saveDraft() {
+  const entries = [...state.entries.entries()];
+  storageSet(
+    draftKey(),
+    entries.length || $("session-note").value
+      ? { entries, note: $("session-note").value, date: $("session-date").value }
+      : null,
+  );
+}
+
+function loadDraft() {
+  const draft = storageGet(draftKey(), null);
+  state.entries = new Map(draft?.entries || []);
+  $("session-note").value = draft?.note || "";
+  $("session-date").value = draft?.date || todayIso();
+}
+
+/* ---------- Lookups ---------- */
+
+const selectedAssignment = () => state.assignments.find((item) => item.id === state.selectedAssignmentId);
+const selectedWorkout = () => selectedAssignment()?.workouts.find((item) => item.id === state.selectedWorkoutId);
+const workoutStats = (workoutId) => state.stats?.workouts.find((item) => item.workout_id === workoutId);
+const bestFor = (name) => state.stats?.bests[name] ?? null;
+
+function entrySetsLogged(entry) {
+  return (entry?.sets || []).filter((set) => set.weight_kg !== "" || set.reps !== "");
+}
+
+function entryTopKg(entry) {
+  const weights = entrySetsLogged(entry).map((set) => Number(set.weight_kg)).filter((kg) => kg > 0);
+  return weights.length ? Math.max(...weights) : null;
+}
+
+// A personal best beats a weight logged before; a first-ever weight isn't one.
+function isPersonalBest(item, entry) {
+  const top = entryTopKg(entry);
+  const best = bestFor(item.name);
+  return top !== null && best !== null && top > best;
+}
+
+/* ---------- Player card ---------- */
+
+function renderPlayer() {
+  const stats = state.stats;
+  const level = levelFor(xpFromStats(stats));
+  const badges = evaluateBadges(stats, state.assignments);
+  const streak = weekStreak(stats.dates);
+
+  $("avatar").textContent = (user.name || user.username || "?").trim().charAt(0).toUpperCase();
+  $("player-name").textContent = user.name || user.username;
+  $("level-badge").textContent = `Lv ${level.level}`;
+  $("level-title").textContent = level.title;
+  $("xp-fill").style.width = `${Math.round(level.progress * 100)}%`;
+  $("xp-bar").setAttribute("aria-valuenow", Math.round(level.progress * 100));
+  $("xp-text").textContent = `${level.intoLevel} / ${level.levelSize} XP · ${level.toNext} XP to level ${level.level + 1}`;
+
+  const tiles = [
+    ["🔥", streak, "week streak"],
+    ["📅", workoutsThisWeek(stats.dates), "this week"],
+    ["🏋️", stats.sessions, stats.sessions === 1 ? "workout" : "workouts"],
+    ["⚡", level.xp, "total XP"],
+    ["🏆", `${badges.filter((badge) => badge.unlocked).length}/${badges.length}`, "trophies"],
+  ];
+  $("player-stats").innerHTML = tiles
+    .map(
+      ([icon, value, label]) => `
+        <div class="stat-chip">
+          <span class="stat-icon" aria-hidden="true">${icon}</span>
+          <strong>${escapeHtml(value)}</strong>
+          <span>${escapeHtml(label)}</span>
+        </div>`,
+    )
+    .join("");
+}
+
+/* ---------- Step 1: programs ---------- */
+
+function programProgress(assignment) {
+  if (!assignment.workouts.length) return 0;
+  const done = assignment.workouts.filter((workout) => workoutStats(workout.id)).length;
+  return done / assignment.workouts.length;
+}
+
+function renderPrograms() {
+  if (!state.assignments.length) {
+    $("program-deck").innerHTML =
+      '<div class="empty-state">No programs yet — your trainer will assign one soon. 💪</div>';
+    return;
+  }
+
+  $("program-deck").innerHTML = state.assignments
+    .map((assignment) => {
+      const percent = Math.round(programProgress(assignment) * 100);
+      return `
+        <button type="button" class="game-card program-tile ${assignment.id === state.selectedAssignmentId ? "active" : ""}" data-assignment="${assignment.id}">
+          <div class="ring" style="--p:${percent}" aria-hidden="true"><span>${percent}%</span></div>
+          <div class="tile-body">
+            <strong>${escapeHtml(assignment.program_title)}</strong>
+            <span class="muted small">Coach ${escapeHtml(assignment.trainer_name || assignment.trainer_username || "-")}</span>
+            <span class="muted small">${assignment.workouts.length} workout(s) · ${percent}% explored</span>
+          </div>
+        </button>`;
+    })
+    .join("");
+}
+
+$("program-deck").addEventListener("click", (event) => {
+  const card = event.target.closest("[data-assignment]");
+  if (!card) return;
+  state.selectedAssignmentId = Number(card.dataset.assignment);
+  state.selectedWorkoutId = null;
+  renderPrograms();
+  renderWorkouts();
+  $("session-board").hidden = true;
+  $("workout-section").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+});
+
+/* ---------- Step 2: workouts ---------- */
+
+// Suggest the workout done least recently (never-done workouts first).
+function recommendedWorkoutId(assignment) {
+  const ranked = [...assignment.workouts].sort((a, b) => {
+    const lastA = workoutStats(a.id)?.last_done || "";
+    const lastB = workoutStats(b.id)?.last_done || "";
+    return lastA.localeCompare(lastB) || a.order_index - b.order_index;
+  });
+  return ranked[0]?.id ?? null;
+}
+
+function renderWorkouts() {
+  const assignment = selectedAssignment();
+  $("workout-section").hidden = !assignment;
+  if (!assignment) return;
+
+  $("program-meta").textContent = [assignment.program_title, assignment.notes].filter(Boolean).join(" — ");
+
+  if (!assignment.workouts.length) {
+    $("workout-deck").innerHTML =
+      '<div class="empty-state">Your trainer hasn\'t added workouts to this program yet.</div>';
+    return;
+  }
+
+  const upNext = recommendedWorkoutId(assignment);
+  $("workout-deck").innerHTML = assignment.workouts
+    .map((workout) => {
+      const done = workoutStats(workout.id);
+      const xp = XP_RULES.workout + workout.exercises.length * XP_RULES.exercise;
+      return `
+        <button type="button" class="game-card workout-tile ${workout.id === state.selectedWorkoutId ? "active" : ""}" data-workout="${workout.id}">
+          ${workout.id === upNext ? '<span class="ribbon">Up next</span>' : ""}
+          <strong>${escapeHtml(workout.name)}</strong>
+          <span class="muted small">${workout.exercises.length} exercise(s)</span>
+          <span class="xp-pill">+${xp} XP</span>
+          <span class="muted small">${done ? `✓ Done ×${done.times} · last ${escapeHtml(done.last_done)}` : "✨ New"}</span>
+        </button>`;
+    })
+    .join("");
+}
+
+$("workout-deck").addEventListener("click", (event) => {
+  const card = event.target.closest("[data-workout]");
+  if (!card) return;
+  state.selectedWorkoutId = Number(card.dataset.workout);
+  loadDraft();
+  renderWorkouts();
+  renderBoard();
+  $("session-board").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+});
+
+/* ---------- Step 3: session board ---------- */
+
+function renderModeToggle() {
+  document.querySelectorAll(".mode-toggle [data-mode]").forEach((button) => {
+    const active = button.dataset.mode === mode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", active);
+  });
+  $("mode-hint").textContent =
+    mode === "simple"
+      ? "Simple: tap an exercise, leave a quick note if you like, and mark it done."
+      : "Advanced: record the weight and reps for every set, plus notes for your trainer.";
+}
+
+document.querySelector(".mode-toggle").addEventListener("click", (event) => {
+  const next = event.target.closest("[data-mode]")?.dataset.mode;
+  if (!next || next === mode) return;
+  mode = next;
+  storageSet(modeKey, mode);
+  renderModeToggle();
+});
+
+function exerciseSummary(entry) {
+  if (!entry?.done) return '<span class="tap-hint">Tap to log</span>';
+  const sets = entrySetsLogged(entry);
+  const parts = [];
+  if (sets.length) {
+    const top = entryTopKg(entry);
+    parts.push(`${sets.length} set${sets.length === 1 ? "" : "s"}${top ? ` · top ${formatWeight(top)}` : ""}`);
+  }
+  if (entry.note?.trim()) parts.push(`“${entry.note.trim()}”`);
+  return `<span class="done-summary clamp-2">${escapeHtml(parts.join(" · ") || "Done")}</span>`;
+}
+
+function renderBoard() {
+  const workout = selectedWorkout();
+  $("session-board").hidden = !workout;
+  if (!workout) return;
+
+  $("board-title").textContent = workout.name;
+  renderModeToggle();
+
+  const total = workout.exercises.length;
+  const doneCount = workout.exercises.filter((item) => state.entries.get(item.id)?.done).length;
+  const xp = sessionXp(workout.exercises.map((item) => state.entries.get(item.id) || {}));
+  $("board-progress-fill").style.width = `${total ? (doneCount / total) * 100 : 0}%`;
+  $("board-progress-text").innerHTML = `<strong>${doneCount}/${total}</strong> done${xp ? ` · <span class="xp-text">+${xp} XP</span> on finish` : ""}`;
+  $("finish-btn").disabled = doneCount === 0;
+  $("finish-btn").textContent = doneCount === total && total ? "Finish workout 🎉" : "Finish workout";
+
+  $("exercise-deck").innerHTML = total
+    ? workout.exercises
+        .map((item, index) => {
+          const entry = state.entries.get(item.id);
+          const best = bestFor(item.name);
+          const pb = entry?.done && isPersonalBest(item, entry);
+          return `
+            <button type="button" class="game-card exercise-card ${entry?.done ? "done" : ""}" data-exercise="${item.id}" aria-label="${escapeHtml(item.name)}${entry?.done ? ", done" : ""}">
+              <span class="card-number">${index + 1}</span>
+              ${entry?.done ? '<span class="stamp" aria-hidden="true">✓</span>' : ""}
+              ${pb ? '<span class="pb-flag">New PB!</span>' : ""}
+              <strong class="card-title">${escapeHtml(item.name)}</strong>
+              <span class="muted small">${escapeHtml([item.category, item.equipment].filter(Boolean).join(" · "))}</span>
+              <span class="target-chip">${escapeHtml(targetLabel(item))}</span>
+              ${best !== null ? `<span class="muted small">Best: ${escapeHtml(formatWeight(best))}</span>` : ""}
+              ${exerciseSummary(entry)}
+            </button>`;
+        })
+        .join("")
+    : '<div class="empty-state">No exercises in this workout yet.</div>';
+}
+
+$("exercise-deck").addEventListener("click", (event) => {
+  const card = event.target.closest("[data-exercise]");
+  if (card) openExercise(Number(card.dataset.exercise));
+});
+
+$("session-date").addEventListener("change", saveDraft);
+$("session-note").addEventListener("input", saveDraft);
+
+/* ---------- Exercise dialog ---------- */
+
+const dialog = $("exercise-dialog");
+
+function setRowHtml(set, index, item) {
+  const weightHint = item.target_weight_kg !== null ? toDisplayWeight(item.target_weight_kg) : getWeightUnit();
+  return `
+    <div class="set-line" data-set-row>
+      <span class="set-num">Set ${index + 1}</span>
+      <input type="number" min="0" step="any" name="weight" inputmode="decimal" value="${set.weight_kg === "" ? "" : toDisplayWeight(set.weight_kg)}" placeholder="${escapeHtml(weightHint)}" aria-label="Set ${index + 1} weight in ${getWeightUnit()}" />
+      <input type="number" min="0" step="1" name="reps" inputmode="numeric" value="${escapeHtml(set.reps)}" placeholder="${escapeHtml(item.reps)}" aria-label="Set ${index + 1} reps" />
+    </div>`;
+}
+
+function openExercise(id) {
+  const item = selectedWorkout()?.exercises.find((exercise) => exercise.id === id);
+  if (!item) return;
+  state.openExerciseId = id;
+  const entry = state.entries.get(id) || { done: false, note: "", sets: [] };
+  const best = bestFor(item.name);
+
+  const sets = entry.sets?.length
+    ? entry.sets
+    : Array.from({ length: Math.max(1, Number(item.sets) || 1) }, () => ({ weight_kg: "", reps: "" }));
+
+  const advanced =
+    mode === "advanced"
+      ? `
+        <div class="set-header muted small"><span></span><span>Weight (${getWeightUnit()})</span><span>Reps</span></div>
+        <div id="dialog-sets">${sets.map((set, index) => setRowHtml(set, index, item)).join("")}</div>
+        <div class="dialog-row-actions">
+          <button type="button" class="btn-secondary" data-dialog="add-set">+ Add set</button>
+          <button type="button" class="btn-secondary" data-dialog="fill-targets">Fill in targets</button>
+        </div>`
+      : "";
+
+  dialog.innerHTML = `
+    <form method="dialog" class="dialog-body" id="exercise-form">
+      <div class="dialog-head">
+        <div>
+          <h2 id="dialog-title">${escapeHtml(item.name)}</h2>
+          <p class="muted small">${escapeHtml([item.category, item.equipment].filter(Boolean).join(" · "))}</p>
+        </div>
+        <button type="button" class="dialog-close" data-dialog="close" aria-label="Close">×</button>
+      </div>
+
+      <div class="target-row">
+        <div><span class="muted small">Target</span><strong>${escapeHtml(targetLabel(item))}</strong></div>
+        ${item.rest_seconds ? `<div><span class="muted small">Rest</span><strong>${escapeHtml(item.rest_seconds)}s</strong></div>` : ""}
+        ${best !== null ? `<div><span class="muted small">Your best</span><strong>${escapeHtml(formatWeight(best))}</strong></div>` : ""}
+      </div>
+      ${item.notes ? `<p class="coach-note"><strong>Coach:</strong> ${escapeHtml(item.notes)}</p>` : ""}
+      ${item.description ? `<p class="muted small">${escapeHtml(item.description)}</p>` : ""}
+
+      ${advanced}
+
+      <label class="dialog-note"><span>${mode === "simple" ? "Anything to note?" : "Notes"} <span class="muted">(optional)</span></span>
+        <textarea name="note" rows="3" placeholder="How did it feel? Too easy, too heavy, any pain?">${escapeHtml(entry.note || "")}</textarea>
+      </label>
+
+      <div class="dialog-actions">
+        ${entry.done ? '<button type="button" class="btn-link" data-dialog="undo">Mark as not done</button>' : "<span></span>"}
+        <button type="submit" class="done-btn">${entry.done ? "Save changes" : "Mark done ✓"}</button>
+      </div>
+    </form>`;
+
+  dialog.showModal();
+  dialog.querySelector(mode === "advanced" ? '[name="weight"]' : "textarea")?.focus();
+}
+
+// Reads the dialog's set rows; `unit` is the unit the weights were typed in.
+function readDialogSets(unit = getWeightUnit()) {
+  return [...dialog.querySelectorAll("[data-set-row]")].map((row) => {
+    const value = row.querySelector('[name="weight"]').value;
+    const kg = unit === "lb" ? Number(value) * KG_PER_LB : Number(value);
+    return {
+      weight_kg: value === "" ? "" : Math.round(kg * 100) / 100,
+      reps: row.querySelector('[name="reps"]').value,
+    };
   });
 }
 
-function renderSummary(data) {
-  if (!summary) {
+dialog.addEventListener("click", (event) => {
+  // Clicking the backdrop closes the dialog.
+  if (event.target === dialog) {
+    dialog.close();
     return;
   }
+  const action = event.target.closest("[data-dialog]")?.dataset.dialog;
+  const item = selectedWorkout()?.exercises.find((exercise) => exercise.id === state.openExerciseId);
+  if (!action || !item) return;
 
-  const assignments = data.assignments || [];
-  const logs = data.logs || [];
-
-  summary.innerHTML = [
-    `<li>${assignments.length} assigned program(s)</li>`,
-    `<li>${logs.length} progress entry/entries</li>`,
-    `<li>${assignments.filter((item) => item.status === "completed").length} completed program(s)</li>`,
-  ].join("");
-}
-
-function trainerLabel(assignment) {
-  return assignment.trainer_username || assignment.trainer_name || "-";
-}
-
-function renderAssignments(assignments) {
-  if (!assignmentsContainer) {
-    return;
+  if (action === "close") {
+    dialog.close();
+  } else if (action === "add-set") {
+    const container = dialog.querySelector("#dialog-sets");
+    const count = container.querySelectorAll("[data-set-row]").length;
+    container.insertAdjacentHTML("beforeend", setRowHtml({ weight_kg: "", reps: "" }, count, item));
+    container.lastElementChild.querySelector("input").focus();
+  } else if (action === "fill-targets") {
+    const reps = /^\d+$/.test(item.reps) ? item.reps : "";
+    dialog.querySelectorAll("[data-set-row]").forEach((row) => {
+      if (item.target_weight_kg !== null && !row.querySelector('[name="weight"]').value) {
+        row.querySelector('[name="weight"]').value = toDisplayWeight(item.target_weight_kg);
+      }
+      if (reps && !row.querySelector('[name="reps"]').value) {
+        row.querySelector('[name="reps"]').value = reps;
+      }
+    });
+  } else if (action === "undo") {
+    const entry = state.entries.get(item.id);
+    if (entry) entry.done = false;
+    saveDraft();
+    dialog.close();
+    renderBoard();
   }
+});
 
-  assignmentsContainer.innerHTML = assignments.length
-    ? assignments
-        .map(
-          (assignment) => `
-            <article class="mini-card">
-              <div class="section-header">
-                <strong>${assignment.program_title || "Workout program"}</strong>
-                <span class="pill">${assignment.status || "assigned"}</span>
-              </div>
-              <p>${assignment.program_description || "No description provided."}</p>
-              <p><strong>Trainer:</strong> ${trainerLabel(assignment)}</p>
-              <p><strong>Due:</strong> ${assignment.due_date || "Not set"}</p>
-              <p><strong>Notes:</strong> ${assignment.notes || "None"}</p>
-              <div>
-                <strong>Exercises</strong>
-                <ul>
-                  ${(assignment.exercises || [])
-                    .map(
-                      (exercise) => `<li>${exercise.order_index}. ${exercise.name} - ${exercise.sets} x ${exercise.reps}${exercise.rest_seconds ? `, rest ${exercise.rest_seconds}s` : ""}</li>`,
-                    )
-                    .join("") || "<li>No exercises added yet.</li>"}
-                </ul>
-              </div>
-            </article>
-          `,
-        )
-        .join("")
-    : '<p class="muted">No assigned programs yet.</p>';
+dialog.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const item = selectedWorkout()?.exercises.find((exercise) => exercise.id === state.openExerciseId);
+  if (!item) return;
+
+  const previous = state.entries.get(item.id);
+  const wasDone = Boolean(previous?.done);
+  const entry = {
+    done: true,
+    note: dialog.querySelector('[name="note"]').value,
+    // Simple mode keeps any sets entered earlier in advanced mode.
+    sets: mode === "advanced" ? readDialogSets() : previous?.sets || [],
+  };
+  state.entries.set(item.id, entry);
+  saveDraft();
+  dialog.close();
+  renderBoard();
+
+  if (!wasDone) {
+    const gained =
+      XP_RULES.exercise +
+      entrySetsLogged(entry).length * XP_RULES.set +
+      (entry.note.trim() ? XP_RULES.note : 0);
+    showToast(
+      isPersonalBest(item, entry)
+        ? `New personal best on ${item.name}! 🎉 +${gained} XP`
+        : `${item.name} done! +${gained} XP`,
+    );
+    $("exercise-deck").querySelector(`[data-exercise="${item.id}"]`)?.classList.add("just-done");
+  }
+});
+
+/* ---------- Finish workout ---------- */
+
+$("finish-btn").addEventListener("click", async () => {
+  const workout = selectedWorkout();
+  const assignment = selectedAssignment();
+  if (!workout || !assignment) return;
+
+  const doneItems = workout.exercises.filter((item) => state.entries.get(item.id)?.done);
+  const exercises = doneItems.map((item) => {
+    const entry = state.entries.get(item.id);
+    return {
+      program_exercise_id: item.id,
+      note: entry.note,
+      sets: entrySetsLogged(entry).map((set, index) => ({
+        set_number: index + 1,
+        weight_kg: set.weight_kg,
+        reps: set.reps,
+      })),
+    };
+  });
+  // Captured now: the draft is cleared once the workout saves.
+  const personalBests = doneItems
+    .filter((item) => isPersonalBest(item, state.entries.get(item.id)))
+    .map((item) => ({ name: item.name, kg: entryTopKg(state.entries.get(item.id)) }));
+  const earned = sessionXp(doneItems.map((item) => state.entries.get(item.id)));
+  const before = {
+    level: levelFor(xpFromStats(state.stats)).level,
+    badges: new Set(
+      evaluateBadges(state.stats, state.assignments)
+        .filter((badge) => badge.unlocked)
+        .map((badge) => badge.id),
+    ),
+  };
+
+  $("finish-btn").disabled = true;
+  try {
+    await apiRequest("/client/sessions", {
+      method: "POST",
+      body: JSON.stringify({
+        assignment_id: assignment.id,
+        workout_id: workout.id,
+        session_date: $("session-date").value || todayIso(),
+        notes: $("session-note").value,
+        exercises,
+      }),
+    });
+
+    state.entries = new Map();
+    storageSet(draftKey(), null);
+    $("session-note").value = "";
+    await loadDashboard();
+
+    const level = levelFor(xpFromStats(state.stats));
+    const newBadges = evaluateBadges(state.stats, state.assignments).filter(
+      (badge) => badge.unlocked && !before.badges.has(badge.id),
+    );
+    celebrate({
+      workout,
+      earned,
+      exercisesDone: doneItems.length,
+      total: workout.exercises.length,
+      levelUp: level.level > before.level,
+      level,
+      personalBests,
+      newBadges,
+    });
+  } catch (error) {
+    showToast(error.message, true);
+    renderBoard();
+  }
+});
+
+/* ---------- Celebration ---------- */
+
+function launchConfetti() {
+  if (reducedMotion) return;
+  const colors = ["#4f8cff", "#6ee7b7", "#fcd34d", "#f472b6", "#a78bfa", "#fb923c"];
+  $("confetti").innerHTML = Array.from({ length: 90 }, () => {
+    const left = Math.random() * 100;
+    const delay = Math.random() * 0.6;
+    const duration = 2.2 + Math.random() * 1.6;
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    return `<span style="left:${left}%;background:${color};animation-delay:${delay}s;animation-duration:${duration}s"></span>`;
+  }).join("");
 }
 
-function renderProgress(logs) {
-  if (!progressContainer) {
-    return;
-  }
+function celebrate({ workout, earned, exercisesDone, total, levelUp, level, personalBests, newBadges }) {
+  const perfect = exercisesDone === total;
+  $("celebration-card").innerHTML = `
+    <div class="celebration-emoji" aria-hidden="true">${levelUp ? "🚀" : perfect ? "🏆" : "🎉"}</div>
+    <h2 id="celebration-title">${levelUp ? `Level up! You're now level ${level.level}` : perfect ? "Perfect workout!" : "Workout complete!"}</h2>
+    <p class="muted">${escapeHtml(workout.name)} · ${exercisesDone}/${total} exercises</p>
+    <div class="xp-earned">+${earned} XP</div>
+    <div class="xp-bar"><div class="xp-fill" style="width:${Math.round(level.progress * 100)}%"></div></div>
+    <p class="muted small">Level ${level.level} · ${escapeHtml(level.title)} · ${level.toNext} XP to next level</p>
+    ${
+      personalBests.length
+        ? `<div class="celebration-list"><strong>New personal bests</strong>${personalBests
+            .map((pb) => `<span>💥 ${escapeHtml(pb.name)} — ${escapeHtml(formatWeight(pb.kg))}</span>`)
+            .join("")}</div>`
+        : ""
+    }
+    ${
+      newBadges.length
+        ? `<div class="celebration-list"><strong>Trophies unlocked</strong>${newBadges
+            .map((badge) => `<span>${badge.icon} ${escapeHtml(badge.name)}</span>`)
+            .join("")}</div>`
+        : ""
+    }
+    <button type="button" class="done-btn" id="celebration-close">Keep it up!</button>`;
 
-  progressContainer.innerHTML = logs.length
-    ? logs
+  $("celebration").hidden = false;
+  launchConfetti();
+  $("celebration-close").focus();
+}
+
+function closeCelebration() {
+  $("celebration").hidden = true;
+  $("confetti").innerHTML = "";
+}
+
+$("celebration").addEventListener("click", (event) => {
+  if (event.target.id === "celebration-close" || event.target.id === "celebration") {
+    closeCelebration();
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !$("celebration").hidden) closeCelebration();
+});
+
+/* ---------- Trophies, history, body stats ---------- */
+
+function renderBadges() {
+  const badges = evaluateBadges(state.stats, state.assignments);
+  $("badge-count").textContent = `${badges.filter((badge) => badge.unlocked).length} of ${badges.length} unlocked`;
+  $("badge-grid").innerHTML = badges
+    .map(
+      (badge) => `
+        <div class="badge-card ${badge.unlocked ? "unlocked" : ""}">
+          <span class="badge-icon" aria-hidden="true">${badge.icon}</span>
+          <strong>${escapeHtml(badge.name)}</strong>
+          <span class="muted small">${escapeHtml(badge.desc)}</span>
+          ${
+            badge.unlocked
+              ? '<span class="badge-state">Unlocked</span>'
+              : `<div class="mini-progress" role="progressbar" aria-valuenow="${badge.current}" aria-valuemax="${badge.goal}" aria-label="${escapeHtml(badge.name)} progress"><div style="width:${(badge.current / badge.goal) * 100}%"></div></div>
+                 <span class="muted small">${badge.current.toLocaleString()} / ${badge.goal.toLocaleString()}</span>`
+          }
+        </div>`,
+    )
+    .join("");
+}
+
+function renderHistory() {
+  $("history-count").textContent = state.sessions.length ? `${state.sessions.length} logged` : "";
+  $("client-sessions").innerHTML = renderSessionCards(state.sessions);
+}
+
+function renderProgress() {
+  $("client-progress").innerHTML = state.logs.length
+    ? state.logs
         .map(
           (log) => `
             <article class="mini-card">
-              <div class="section-header">
-                <strong>${log.log_date}</strong>
-                <span class="pill">${log.weight_kg || "-"} kg</span>
+              <div class="section-header" style="margin-bottom: 4px">
+                <strong>${escapeHtml(formatDate(log.log_date))}</strong>
+                <span class="pill pill-green">${log.weight_kg === null ? "–" : escapeHtml(formatWeight(log.weight_kg))}</span>
               </div>
-              <p><strong>Body fat:</strong> ${log.body_fat_pct || "-"}%</p>
-              <p>${log.notes || "No notes"}</p>
-            </article>
-          `,
+              ${log.body_fat_pct !== null ? `<p class="muted small">Body fat ${escapeHtml(log.body_fat_pct)}%</p>` : ""}
+              ${log.notes ? `<p class="muted small">${escapeHtml(log.notes)}</p>` : ""}
+            </article>`,
         )
         .join("")
-    : '<p class="muted">No progress entries yet.</p>';
+    : '<p class="muted">No entries yet.</p>';
 }
 
-async function loadDashboard() {
-  const result = await api("/dashboard");
-  const data = result.data || {};
-
-  if (info) {
-    info.textContent = `Signed in as ${user.username || user.name} (${user.email})`;
-  }
-
-  renderSummary(data);
-  renderAssignments(data.assignments || []);
-  renderProgress(data.logs || []);
-}
-
-progressForm?.addEventListener("submit", async (event) => {
+$("progress-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target;
-  const payload = Object.fromEntries(new FormData(form).entries());
+  try {
+    await apiRequest("/client/progress", {
+      method: "POST",
+      body: JSON.stringify({
+        log_date: form.log_date.value,
+        weight_kg: fromDisplayWeight(form.body_weight.value) || null,
+        body_fat_pct: form.body_fat_pct.value || null,
+        notes: form.notes.value,
+      }),
+    });
+    form.reset();
+    showToast("Saved");
+    await loadDashboard();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
 
-  await api("/progress", {
-    method: "POST",
-    body: JSON.stringify(payload),
+/* ---------- Units ---------- */
+
+function renderUnitLabels() {
+  document.querySelectorAll("[data-unit-label]").forEach((el) => {
+    el.textContent = getWeightUnit();
   });
+}
 
-  form.reset();
-  await loadDashboard();
+const renderUnitToggle = mountUnitToggle($("unit-toggle"), () => {
+  renderUnitLabels();
+  renderBoard();
+  renderHistory();
+  renderProgress();
+  // Re-open an open dialog so its inputs show the new unit, keeping what was typed.
+  if (dialog.open && state.openExerciseId) {
+    const previousUnit = getWeightUnit() === "kg" ? "lb" : "kg";
+    const entry = state.entries.get(state.openExerciseId) || { done: false, note: "", sets: [] };
+    state.entries.set(state.openExerciseId, {
+      ...entry,
+      note: dialog.querySelector('[name="note"]').value,
+      sets: mode === "advanced" ? readDialogSets(previousUnit) : entry.sets,
+    });
+    dialog.close();
+    openExercise(state.openExerciseId);
+  }
 });
 
-document.getElementById("client-refresh-btn")?.addEventListener("click", () => {
-  loadDashboard().catch((error) => {
-    window.alert(error.message);
-  });
-});
+/* ---------- Startup ---------- */
 
-loadDashboard().catch((error) => {
-  window.alert(error.message);
-});
+async function loadDashboard() {
+  const { data = {} } = await apiRequest("/client/dashboard");
+  state.assignments = data.assignments || [];
+  state.sessions = data.sessions || [];
+  state.logs = data.logs || [];
+  state.stats = data.stats;
+
+  if (data.client?.weight_unit && data.client.weight_unit !== getWeightUnit()) {
+    setStoredWeightUnit(data.client.weight_unit);
+    renderUnitToggle();
+    renderUnitLabels();
+  }
+
+  if (!selectedAssignment()) {
+    state.selectedAssignmentId = state.assignments.length === 1 ? state.assignments[0].id : null;
+  }
+  if (state.selectedWorkoutId && !selectedWorkout()) {
+    state.selectedWorkoutId = null;
+  }
+
+  renderPlayer();
+  renderPrograms();
+  renderWorkouts();
+  renderBoard();
+  renderBadges();
+  renderHistory();
+  renderProgress();
+}
+
+$("sign-out-btn").addEventListener("click", signOut);
+renderUnitLabels();
+renderModeToggle();
+loadDashboard().catch((error) => showToast(error.message, true));

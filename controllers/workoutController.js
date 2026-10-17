@@ -1,6 +1,32 @@
 const WorkoutProgram = require("../models/WorkoutProgram");
 const WorkoutProgramExercise = require("../models/WorkoutProgramExercise");
+const ProgramWorkout = require("../models/ProgramWorkout");
 const Assignment = require("../models/Assignment");
+const Client = require("../models/Client");
+const Exercise = require("../models/Exercise");
+const ProgramShare = require("../models/ProgramShare");
+const User = require("../models/User");
+
+function parseOptionalNumber(value) {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : NaN;
+}
+
+async function findOwnedProgram(req, res) {
+  const program = await WorkoutProgram.findProgramByIdForTrainer(
+    req.params.id,
+    req.user.id,
+  );
+  if (!program) {
+    res
+      .status(404)
+      .json({ success: false, message: "Workout program not found" });
+  }
+  return program;
+}
 
 async function listPrograms(req, res, next) {
   try {
@@ -62,11 +88,9 @@ async function getProgram(req, res, next) {
         .json({ success: false, message: "Workout program not found" });
     }
 
-    const exercises = await WorkoutProgramExercise.listExercisesForProgram(
-      program.id,
-    );
+    const workouts = await ProgramWorkout.listWorkoutsWithExercises(program.id);
 
-    return res.json({ success: true, data: { program, exercises } });
+    return res.json({ success: true, data: { program, workouts } });
   } catch (error) {
     next(error);
   }
@@ -80,6 +104,11 @@ async function updateProgram(req, res, next) {
       req.body,
     );
 
+    if (updated === null) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Only the title and description can be changed" });
+    }
     if (!updated) {
       return res
         .status(404)
@@ -111,52 +140,208 @@ async function deleteProgram(req, res, next) {
   }
 }
 
-async function addExerciseToProgram(req, res, next) {
+async function createWorkout(req, res, next) {
   try {
-    const {
-      exercise_id,
-      order_index,
-      sets,
-      reps,
-      duration_minutes,
-      rest_seconds,
-      notes,
-    } = req.body;
-
-    if (!exercise_id) {
+    const name = String(req.body.name || "").trim();
+    if (!name) {
       return res
         .status(400)
-        .json({ success: false, message: "exercise_id is required" });
+        .json({ success: false, message: "Workout name is required" });
     }
 
-    const program = await WorkoutProgram.findProgramByIdForTrainer(
-      req.params.id,
-      req.user.id,
+    const program = await findOwnedProgram(req, res);
+    if (!program) return;
+
+    const workout = await ProgramWorkout.createWorkout({
+      workoutProgramId: program.id,
+      name,
+    });
+
+    return res
+      .status(201)
+      .json({ success: true, message: "Workout added", data: { workout } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function updateWorkout(req, res, next) {
+  try {
+    const name = String(req.body.name || "").trim();
+    if (!name) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Workout name is required" });
+    }
+
+    const program = await findOwnedProgram(req, res);
+    if (!program) return;
+
+    const updated = await ProgramWorkout.renameWorkout(
+      req.params.workoutId,
+      program.id,
+      name,
     );
-    if (!program) {
+    if (!updated) {
       return res
         .status(404)
-        .json({ success: false, message: "Workout program not found" });
+        .json({ success: false, message: "Workout not found" });
+    }
+
+    return res.json({ success: true, message: "Workout updated" });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function deleteWorkout(req, res, next) {
+  try {
+    const program = await findOwnedProgram(req, res);
+    if (!program) return;
+
+    const deleted = await ProgramWorkout.deleteWorkout(
+      req.params.workoutId,
+      program.id,
+    );
+    if (!deleted) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Workout not found" });
+    }
+
+    return res.json({ success: true, message: "Workout deleted" });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function addExerciseToProgram(req, res, next) {
+  try {
+    const { workout_id, exercise_id, reps, notes } = req.body;
+    const sets = parseOptionalNumber(req.body.sets) ?? 3;
+    const targetWeightKg = parseOptionalNumber(req.body.target_weight_kg);
+    const restSeconds = parseOptionalNumber(req.body.rest_seconds);
+
+    if (!workout_id || !exercise_id) {
+      return res.status(400).json({
+        success: false,
+        message: "workout_id and exercise_id are required",
+      });
+    }
+    if ([sets, targetWeightKg, restSeconds].some(Number.isNaN) || sets < 1) {
+      return res.status(400).json({
+        success: false,
+        message: "Sets, weight, and rest must be positive numbers",
+      });
+    }
+
+    const program = await findOwnedProgram(req, res);
+    if (!program) return;
+
+    const workout = await ProgramWorkout.findWorkoutInProgram(
+      workout_id,
+      program.id,
+    );
+    if (!workout) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Workout not found in this program" });
+    }
+
+    const exercise = await Exercise.findExerciseByIdForTrainer(
+      exercise_id,
+      req.user.id,
+    );
+    if (!exercise) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Exercise not found" });
     }
 
     const item = await WorkoutProgramExercise.addExerciseToProgram({
       workoutProgramId: program.id,
-      exerciseId: exercise_id,
-      orderIndex: order_index,
+      workoutId: workout.id,
+      exerciseId: exercise.id,
       sets,
-      reps,
-      durationMinutes: duration_minutes,
-      restSeconds: rest_seconds,
-      notes,
+      reps: String(reps || "10").trim(),
+      targetWeightKg,
+      restSeconds,
+      notes: notes || null,
     });
 
     return res
       .status(201)
       .json({
         success: true,
-        message: "Exercise added to program",
+        message: "Exercise added to workout",
         data: { item },
       });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function updateProgramExercise(req, res, next) {
+  try {
+    const updates = {};
+    if (req.body.sets !== undefined) {
+      updates.sets = parseOptionalNumber(req.body.sets);
+    }
+    if (req.body.target_weight_kg !== undefined) {
+      updates.target_weight_kg = parseOptionalNumber(req.body.target_weight_kg);
+    }
+    if (req.body.rest_seconds !== undefined) {
+      updates.rest_seconds = parseOptionalNumber(req.body.rest_seconds);
+    }
+    if (Object.values(updates).some(Number.isNaN) || updates.sets === null) {
+      return res.status(400).json({
+        success: false,
+        message: "Sets, weight, and rest must be positive numbers",
+      });
+    }
+    if (req.body.reps !== undefined) {
+      updates.reps = String(req.body.reps).trim() || "10";
+    }
+    if (req.body.notes !== undefined) {
+      updates.notes = req.body.notes || null;
+    }
+
+    const program = await findOwnedProgram(req, res);
+    if (!program) return;
+
+    const updated = await WorkoutProgramExercise.updateProgramExercise(
+      req.params.itemId,
+      program.id,
+      updates,
+    );
+    if (!updated) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Program exercise not found" });
+    }
+
+    return res.json({ success: true, message: "Exercise updated" });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function removeProgramExercise(req, res, next) {
+  try {
+    const program = await findOwnedProgram(req, res);
+    if (!program) return;
+
+    const removed = await WorkoutProgramExercise.removeProgramExercise(
+      req.params.itemId,
+      program.id,
+    );
+    if (!removed) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Program exercise not found" });
+    }
+
+    return res.json({ success: true, message: "Exercise removed" });
   } catch (error) {
     next(error);
   }
@@ -172,14 +357,23 @@ async function assignProgram(req, res, next) {
         .json({ success: false, message: "client_id is required" });
     }
 
-    const program = await WorkoutProgram.findProgramByIdForTrainer(
-      req.params.id,
+    const program = await findOwnedProgram(req, res);
+    if (!program) return;
+    if (!program.is_active) {
+      return res.status(400).json({
+        success: false,
+        message: "This program has been deactivated by an administrator",
+      });
+    }
+
+    const client = await Client.findClientByIdForTrainer(
+      client_id,
       req.user.id,
     );
-    if (!program) {
+    if (!client) {
       return res
         .status(404)
-        .json({ success: false, message: "Workout program not found" });
+        .json({ success: false, message: "Client not found" });
     }
 
     const assignment = await Assignment.assignProgramToClient({
@@ -203,6 +397,93 @@ async function assignProgram(req, res, next) {
   }
 }
 
+// Copies of another trainer's program can't be passed on; only the original
+// creator decides who sees their work.
+function isCopyOfOthersProgram(program, trainerId) {
+  return (
+    program.copied_from_trainer_id &&
+    Number(program.copied_from_trainer_id) !== Number(trainerId)
+  );
+}
+
+async function updateSharing(req, res, next) {
+  try {
+    const program = await findOwnedProgram(req, res);
+    if (!program) return;
+
+    const isShared = Boolean(req.body.is_shared);
+    if (isShared && isCopyOfOthersProgram(program, req.user.id)) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "This program is a copy of another trainer's work and can't be shared",
+      });
+    }
+
+    await ProgramShare.setShared(program.id, req.user.id, isShared);
+    return res.json({
+      success: true,
+      message: isShared
+        ? "Shared with all trainers"
+        : "Program is now private",
+      data: { is_shared: isShared },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function listSharedLibrary(req, res, next) {
+  try {
+    const programs = await ProgramShare.listSharedLibrary(req.user.id);
+    return res.json({ success: true, data: { programs } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function getSharedProgram(req, res, next) {
+  try {
+    const program = await ProgramShare.findSharedProgram(
+      req.params.id,
+      req.user.id,
+    );
+    if (!program) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Shared program not found" });
+    }
+
+    const workouts = await ProgramWorkout.listWorkoutsWithExercises(program.id);
+    return res.json({ success: true, data: { program, workouts } });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function copySharedProgram(req, res, next) {
+  try {
+    const program = await ProgramShare.findSharedProgram(
+      req.params.id,
+      req.user.id,
+    );
+    if (!program) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Shared program not found" });
+    }
+
+    const copy = await ProgramShare.copyProgram(program, req.user.id);
+    return res.status(201).json({
+      success: true,
+      message: "Program copied to your programs",
+      data: { program: copy },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function listAssignments(req, res, next) {
   try {
     const assignments = await Assignment.listAssignmentsForTrainer(req.user.id);
@@ -218,7 +499,16 @@ module.exports = {
   getProgram,
   updateProgram,
   deleteProgram,
+  createWorkout,
+  updateWorkout,
+  deleteWorkout,
   addExerciseToProgram,
+  updateProgramExercise,
+  removeProgramExercise,
   assignProgram,
   listAssignments,
+  updateSharing,
+  listSharedLibrary,
+  getSharedProgram,
+  copySharedProgram,
 };

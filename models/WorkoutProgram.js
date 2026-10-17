@@ -6,11 +6,17 @@ async function listProgramsForTrainer(
 ) {
   const searchPattern = `%${search}%`;
   const [rows] = await query(
-    `SELECT id, trainer_id, title, description, is_active, created_at
-     FROM workout_programs
-     WHERE trainer_id = ?
-       AND (title LIKE ? OR description LIKE ?)
-     ORDER BY created_at DESC
+    `SELECT wp.id, wp.trainer_id, wp.title, wp.description, wp.is_active, wp.is_shared, wp.created_at,
+            wp.copied_from_trainer_id, source.name AS copied_from_trainer_name,
+            (SELECT COUNT(*) FROM program_workouts pw WHERE pw.workout_program_id = wp.id) AS workout_count,
+            (SELECT COUNT(*) FROM workout_program_exercises wpe WHERE wpe.workout_program_id = wp.id) AS exercise_count,
+            (SELECT COUNT(*) FROM client_workout_assignments cwa WHERE cwa.workout_program_id = wp.id) AS assignment_count,
+            (SELECT COUNT(*) FROM workout_programs c WHERE c.copied_from_program_id = wp.id) AS copy_count
+     FROM workout_programs wp
+     LEFT JOIN users source ON source.id = wp.copied_from_trainer_id
+     WHERE wp.trainer_id = ?
+       AND (wp.title LIKE ? OR wp.description LIKE ?)
+     ORDER BY wp.created_at DESC
      LIMIT ? OFFSET ?`,
     [trainerId, searchPattern, searchPattern, Number(limit), Number(offset)],
   );
@@ -66,7 +72,7 @@ async function createPlanWithExercises({
       await WorkoutProgramExercise.addExerciseToProgram({
         workoutProgramId: program.id,
         exerciseId: exercise.exercise_id,
-        orderIndex: exercise.order_index || 1,
+        orderIndex: exercise.order_index || null,
         sets: exercise.sets || 3,
         reps: exercise.reps || "10",
         durationMinutes: exercise.duration_minutes || null,
@@ -81,12 +87,19 @@ async function createPlanWithExercises({
 
 async function listProgramsForAdmin({
   search = "",
-  limit = 20,
+  limit = 200,
   offset = 0,
 } = {}) {
   const searchPattern = `%${search}%`;
   const [rows] = await query(
-    `SELECT wp.id, wp.trainer_id, wp.title, wp.description, wp.is_active, wp.created_at, u.name AS trainer_name
+    `SELECT wp.id, wp.trainer_id, wp.title, wp.description, wp.is_active, wp.is_shared, wp.created_at,
+            u.name AS trainer_name,
+            (SELECT COUNT(*) FROM program_workouts pw WHERE pw.workout_program_id = wp.id) AS workout_count,
+            (SELECT COUNT(*) FROM workout_program_exercises wpe WHERE wpe.workout_program_id = wp.id) AS exercise_count,
+            (SELECT COUNT(*) FROM client_workout_assignments cwa WHERE cwa.workout_program_id = wp.id) AS assignment_count,
+            (SELECT COUNT(*) FROM workout_sessions ws
+               JOIN client_workout_assignments cwa ON cwa.id = ws.assignment_id
+              WHERE cwa.workout_program_id = wp.id) AS session_count
      FROM workout_programs wp
      LEFT JOIN users u ON u.id = wp.trainer_id
      WHERE wp.title LIKE ? OR wp.description LIKE ?
@@ -97,9 +110,20 @@ async function listProgramsForAdmin({
   return rows;
 }
 
+async function findProgramById(programId) {
+  const [rows] = await query(
+    `SELECT wp.id, wp.trainer_id, wp.title, wp.description, wp.is_active, wp.created_at, u.name AS trainer_name
+     FROM workout_programs wp
+     LEFT JOIN users u ON u.id = wp.trainer_id
+     WHERE wp.id = ? LIMIT 1`,
+    [programId],
+  );
+  return rows[0] || null;
+}
+
 async function findProgramByIdForTrainer(programId, trainerId) {
   const [rows] = await query(
-    "SELECT id, trainer_id, title, description, is_active, created_at FROM workout_programs WHERE id = ? AND trainer_id = ? LIMIT 1",
+    "SELECT id, trainer_id, title, description, is_active, is_shared, copied_from_trainer_id, created_at FROM workout_programs WHERE id = ? AND trainer_id = ? LIMIT 1",
     [programId, trainerId],
   );
   return rows[0] || null;
@@ -117,11 +141,6 @@ async function updateProgramByIdForTrainer(programId, trainerId, updates) {
     fields.push("description = ?");
     values.push(updates.description);
   }
-  if (updates.is_active !== undefined) {
-    fields.push("is_active = ?");
-    values.push(updates.is_active);
-  }
-
   if (fields.length === 0) {
     return null;
   }
@@ -188,6 +207,7 @@ async function deleteProgramByAdmin(programId) {
 module.exports = {
   listProgramsForTrainer,
   listProgramsForAdmin,
+  findProgramById,
   createProgram,
   findProgramByIdForTrainer,
   updateProgramByIdForTrainer,

@@ -75,8 +75,17 @@ async function createUser({
 
   try {
     const [result] = await query(
-      "INSERT INTO users (username, name, email, password, role, trainer_id) VALUES (?, ?, ?, ?, ?, ?)",
-      [normalizedUsername, name, normalizedEmail, password, role, trainerId],
+      "INSERT INTO users (username, name, email, password, role, trainer_id, is_admin, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      [
+        normalizedUsername,
+        name,
+        normalizedEmail,
+        password,
+        role,
+        trainerId,
+        isAdmin ? 1 : 0,
+        isActive ? 1 : 0,
+      ],
     );
 
     return {
@@ -184,6 +193,31 @@ async function listUsers({
   }
 }
 
+// Admin directory: every user with their trainer and activity counts.
+async function listUsersWithStats({ search = "", role = null } = {}) {
+  const searchPattern = `%${search}%`;
+  const params = [searchPattern, searchPattern, searchPattern];
+  let roleFilter = "";
+  if (role) {
+    roleFilter = "AND u.role = ?";
+    params.push(role);
+  }
+
+  const [rows] = await query(
+    `SELECT u.id, u.username, u.name, u.email, u.role, u.trainer_id, u.is_active, u.created_at,
+            t.name AS trainer_name,
+            (SELECT COUNT(*) FROM users c WHERE c.trainer_id = u.id AND c.role = 'client') AS client_count,
+            (SELECT COUNT(*) FROM workout_sessions ws WHERE ws.client_id = u.id) AS session_count,
+            (SELECT DATE_FORMAT(MAX(ws.session_date), '%Y-%m-%d') FROM workout_sessions ws WHERE ws.client_id = u.id) AS last_session
+     FROM users u
+     LEFT JOIN users t ON t.id = u.trainer_id
+     WHERE (u.name LIKE ? OR u.email LIKE ? OR u.username LIKE ?) ${roleFilter}
+     ORDER BY FIELD(u.role, 'admin', 'trainer', 'client'), u.name`,
+    params,
+  );
+  return rows;
+}
+
 async function updateUserById(userId, updates) {
   try {
     const fields = [];
@@ -256,6 +290,14 @@ async function updateUserById(userId, updates) {
   }
 }
 
+async function updateWeightUnit(userId, weightUnit) {
+  const [result] = await query("UPDATE users SET weight_unit = ? WHERE id = ?", [
+    weightUnit,
+    userId,
+  ]);
+  return result.affectedRows > 0;
+}
+
 async function updatePasswordById(userId, passwordHash) {
   try {
     const [result] = await query("UPDATE users SET password = ? WHERE id = ?", [
@@ -296,8 +338,10 @@ module.exports = {
   findByUsername,
   findById,
   listUsers,
+  listUsersWithStats,
   updateUserById,
   updatePasswordById,
+  updateWeightUnit,
   deleteUserById,
   normalizeUsername,
   buildFallbackUsername,

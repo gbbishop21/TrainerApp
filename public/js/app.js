@@ -50,6 +50,14 @@ toggleButtons.forEach((button) => {
   button.addEventListener("click", () => setMode(button.dataset.mode));
 });
 
+document.querySelectorAll("[data-auth-mode]").forEach((link) => {
+  link.addEventListener("click", () => setMode(link.dataset.authMode));
+});
+
+if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  document.querySelectorAll("svg.figure").forEach((svg) => svg.pauseAnimations());
+}
+
 registerRole?.addEventListener("change", updateRegisterFields);
 
 themeToggle?.addEventListener("click", () => {
@@ -82,7 +90,7 @@ loginForm?.addEventListener("submit", async (event) => {
     localStorage.setItem("token", result.data.token);
     localStorage.setItem("user", JSON.stringify(result.data.user));
 
-    if (result.data.user.is_admin) {
+    if (result.data.user.is_admin || result.data.user.role === "admin") {
       window.location.href = "/admin.html";
     } else if (result.data.user.role === "trainer") {
       window.location.href = "/trainer-dashboard.html";

@@ -1,539 +1,466 @@
+// Admin panel API. Admins manage user accounts in full; training content
+// (programs, assignments, exercises, logged sessions) is created by trainers and
+// clients, so admins can only view it, change its status, or delete it.
 const express = require("express");
 const { authenticate, requireRole } = require("../middleware/auth");
 const User = require("../models/User");
+const Client = require("../models/Client");
 const WorkoutProgram = require("../models/WorkoutProgram");
+const ProgramWorkout = require("../models/ProgramWorkout");
 const Exercise = require("../models/Exercise");
 const Assignment = require("../models/Assignment");
 const ProgressLog = require("../models/ProgressLog");
+const WorkoutSession = require("../models/WorkoutSession");
+const Analytics = require("../models/Analytics");
 const { hashPassword } = require("../utils/password");
 
 const router = express.Router();
+router.use(authenticate, requireRole("admin"));
+
+const ROLES = ["client", "trainer", "admin"];
+const ASSIGNMENT_STATUSES = ["assigned", "in_progress", "completed", "paused"];
+const MIN_PASSWORD_LENGTH = 8;
+
+function fail(res, status, message) {
+  return res.status(status).json({ success: false, message });
+}
+
+// Wraps a handler so thrown errors reach the error middleware, and duplicate
+// email/username errors come back as 409 instead of 500.
+function handle(fn) {
+  return async (req, res, next) => {
+    try {
+      await fn(req, res);
+    } catch (error) {
+      if (error?.code === "ER_DUP_ENTRY") {
+        return fail(res, 409, error.message || "Email or username already exists");
+      }
+      next(error);
+    }
+  };
+}
+
+function publicUser(user) {
+  return {
+    id: user.id,
+    username: user.username,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    trainer_id: user.trainer_id ?? null,
+    is_active: Boolean(user.is_active),
+    created_at: user.created_at,
+  };
+}
+
+function parseDays(value) {
+  const days = Number(value);
+  return [7, 30, 90, 365].includes(days) ? days : 30;
+}
+
+// Clients may only be linked to an existing trainer account.
+async function resolveTrainerId(role, trainerId) {
+  if (role !== "client" || trainerId === null || trainerId === undefined || trainerId === "") {
+    return { trainerId: null };
+  }
+  const trainer = await User.findById(trainerId);
+  if (!trainer || trainer.role !== "trainer") {
+    return { error: "Selected trainer does not exist" };
+  }
+  return { trainerId: trainer.id };
+}
+
+async function countClients(trainerId) {
+  const clients = await Client.listClientsForTrainer(trainerId, { limit: 1 });
+  return clients.length;
+}
+
+/* ---------- Overview & analytics ---------- */
 
 router.get(
   "/dashboard",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const [users, programs, assignments, exercises] = await Promise.all([
-        User.listUsers({ limit: 10, offset: 0 }),
-        WorkoutProgram.listProgramsForAdmin({ limit: 10, offset: 0 }),
-        Assignment.listAssignmentsForAdmin(),
-        Exercise.listExercisesForAdmin({ limit: 10, offset: 0 }),
-      ]);
-
-      const history = [];
-      for (const user of users) {
-        const logs = await ProgressLog.listProgressLogsForClient(user.id);
-        history.push(
-          ...logs.map((entry) => ({ ...entry, user_name: user.name })),
-        );
-      }
-
-      return res.json({
-        success: true,
-        data: {
-          summary: {
-            users: users.length,
-            programs: programs.length,
-            assignments: assignments.length,
-            exercises: exercises.length,
-          },
-          users: users.slice(0, 10),
-          programs,
-          assignments,
-          exercises,
-          history: history.slice(0, 20),
-        },
-      });
-    } catch (error) {
-      next(error);
-    }
-  },
+  handle(async (req, res) => {
+    const summary = await Analytics.overview({ days: 30 });
+    res.json({ success: true, data: { summary } });
+  }),
 );
 
 router.get(
-  "/users",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const search = req.query.search || "";
-      const role = req.query.role || null;
-      const limit = Number(req.query.limit) || 50;
-      const offset = Number(req.query.offset) || 0;
+  "/analytics",
+  handle(async (req, res) => {
+    const days = parseDays(req.query.days);
+    const [summary, weekly, topWorkouts, topExercises, trainers, clients, exerciseNames] =
+      await Promise.all([
+        Analytics.overview({ days }),
+        Analytics.weeklyTrend({ weeks: 12 }),
+        Analytics.topWorkouts({ days }),
+        Analytics.topExercises({ days }),
+        Analytics.trainerActivity({ days }),
+        Analytics.clientActivity({ days }),
+        Analytics.weightedExerciseNames(),
+      ]);
 
-      const users = await User.listUsers({ search, role, limit, offset });
-      return res.json({ success: true, data: { users } });
-    } catch (error) {
-      next(error);
+    res.json({
+      success: true,
+      data: { days, summary, weekly, topWorkouts, topExercises, trainers, clients, exerciseNames },
+    });
+  }),
+);
+
+router.get(
+  "/analytics/strength",
+  handle(async (req, res) => {
+    const exerciseName = String(req.query.exercise || "").trim();
+    if (!exerciseName) {
+      return fail(res, 400, "exercise is required");
     }
-  },
+    const points = await Analytics.strengthTrend({
+      exerciseName,
+      clientId: req.query.client_id || null,
+    });
+    res.json({ success: true, data: { exercise: exerciseName, points } });
+  }),
+);
+
+/* ---------- Users ---------- */
+
+router.get(
+  "/users",
+  handle(async (req, res) => {
+    const role = ROLES.includes(req.query.role) ? req.query.role : null;
+    const users = await User.listUsersWithStats({
+      search: req.query.search || "",
+      role,
+    });
+    res.json({ success: true, data: { users } });
+  }),
 );
 
 router.post(
   "/users",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const {
-        username,
-        name,
-        email,
-        password,
-        role = "client",
-        trainer_id = null,
-        is_admin = false,
-        is_active = true,
-      } = req.body;
+  handle(async (req, res) => {
+    const { name, username, email, password, role = "client", trainer_id } = req.body;
 
-      if (!name || !email || !password) {
-        return res
-          .status(400)
-          .json({
-            success: false,
-            message: "Name, email, and password are required",
-          });
-      }
-
-      const existing = await User.findByEmail(email);
-      if (existing) {
-        return res
-          .status(409)
-          .json({ success: false, message: "User already exists" });
-      }
-
-      const created = await User.createUser({
-        username,
-        name,
-        email,
-        password: hashPassword(password),
-        role,
-        trainerId: trainer_id,
-        isAdmin: Boolean(is_admin),
-        isActive: Boolean(is_active),
-      });
-
-      return res
-        .status(201)
-        .json({
-          success: true,
-          message: "User created",
-          data: { user: created },
-        });
-    } catch (error) {
-      next(error);
+    if (!name || !email || !password) {
+      return fail(res, 400, "Name, email, and password are required");
     }
-  },
+    if (!ROLES.includes(role)) {
+      return fail(res, 400, "Role must be client, trainer, or admin");
+    }
+    if (role === "trainer" && !String(username || "").trim()) {
+      return fail(res, 400, "Trainers need a username so clients can join them");
+    }
+    if (String(password).length < MIN_PASSWORD_LENGTH) {
+      return fail(res, 400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+    }
+
+    const trainer = await resolveTrainerId(role, trainer_id);
+    if (trainer.error) {
+      return fail(res, 400, trainer.error);
+    }
+
+    const created = await User.createUser({
+      name: String(name).trim(),
+      username,
+      email,
+      password: hashPassword(password),
+      role,
+      trainerId: trainer.trainerId,
+      isAdmin: role === "admin",
+      isActive: req.body.is_active !== false,
+    });
+
+    res.status(201).json({ success: true, message: "User created", data: { user: publicUser(created) } });
+  }),
 );
 
 router.get(
   "/users/:id",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const user = await User.findById(req.params.id);
-      if (!user) {
-        return res
-          .status(404)
-          .json({ success: false, message: "User not found" });
-      }
-
-      return res.json({ success: true, data: { user } });
-    } catch (error) {
-      next(error);
+  handle(async (req, res) => {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return fail(res, 404, "User not found");
     }
-  },
+
+    const detail = { user: publicUser(user) };
+
+    if (user.role === "client") {
+      const [trainer, assignments, sessions, bodyLogs] = await Promise.all([
+        user.trainer_id ? User.findById(user.trainer_id) : null,
+        Assignment.listAssignmentsForClient(user.id),
+        WorkoutSession.listSessionsForClient(user.id, { limit: 20 }),
+        ProgressLog.listProgressLogsForClient(user.id),
+      ]);
+      Object.assign(detail, {
+        trainer: trainer ? publicUser(trainer) : null,
+        assignments,
+        sessions,
+        bodyLogs,
+      });
+    } else if (user.role === "trainer") {
+      const [clients, programs, sessions] = await Promise.all([
+        Client.listClientsForTrainer(user.id, { limit: 500 }),
+        WorkoutProgram.listProgramsForTrainer(user.id, { limit: 500 }),
+        WorkoutSession.listSessionsForTrainer(user.id, { limit: 20 }),
+      ]);
+      Object.assign(detail, { clients, programs, sessions });
+    }
+
+    res.json({ success: true, data: detail });
+  }),
 );
 
 router.put(
   "/users/:id",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const updated = await User.updateUserById(req.params.id, req.body);
-      if (!updated) {
-        return res
-          .status(404)
-          .json({ success: false, message: "User not found" });
-      }
-
-      return res.json({ success: true, message: "User updated" });
-    } catch (error) {
-      next(error);
+  handle(async (req, res) => {
+    const existing = await User.findById(req.params.id);
+    if (!existing) {
+      return fail(res, 404, "User not found");
     }
-  },
+
+    const isSelf = Number(existing.id) === Number(req.user.id);
+    const role = req.body.role ?? existing.role;
+    const isActive = req.body.is_active ?? Boolean(existing.is_active);
+
+    if (!ROLES.includes(role)) {
+      return fail(res, 400, "Role must be client, trainer, or admin");
+    }
+    if (isSelf && (role !== existing.role || !isActive)) {
+      return fail(res, 400, "You can't change your own role or deactivate your own account");
+    }
+    if (existing.role === "trainer" && role !== "trainer" && (await countClients(existing.id))) {
+      return fail(res, 409, "Reassign this trainer's clients before changing their role");
+    }
+    if (role === "trainer" && !String(req.body.username ?? existing.username ?? "").trim()) {
+      return fail(res, 400, "Trainers need a username");
+    }
+
+    if (req.body.email) {
+      const owner = await User.findByEmail(String(req.body.email).trim().toLowerCase());
+      if (owner && Number(owner.id) !== Number(existing.id)) {
+        return fail(res, 409, "Another account already uses that email");
+      }
+    }
+
+    const trainer = await resolveTrainerId(
+      role,
+      req.body.trainer_id !== undefined ? req.body.trainer_id : existing.trainer_id,
+    );
+    if (trainer.error) {
+      return fail(res, 400, trainer.error);
+    }
+    if (trainer.trainerId && Number(trainer.trainerId) === Number(existing.id)) {
+      return fail(res, 400, "A user can't be their own trainer");
+    }
+
+    await User.updateUserById(existing.id, {
+      name: req.body.name ? String(req.body.name).trim() : undefined,
+      username: req.body.username || undefined,
+      email: req.body.email ? String(req.body.email).trim().toLowerCase() : undefined,
+      role,
+      trainer_id: trainer.trainerId,
+      is_admin: role === "admin",
+      is_active: Boolean(isActive),
+    });
+
+    res.json({ success: true, message: "User updated" });
+  }),
 );
 
 router.put(
   "/users/:id/password",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const { password } = req.body;
-      if (!password) {
-        return res
-          .status(400)
-          .json({ success: false, message: "Password is required" });
-      }
-
-      const changed = await User.updatePasswordById(
-        req.params.id,
-        hashPassword(password),
-      );
-      if (!changed) {
-        return res
-          .status(404)
-          .json({ success: false, message: "User not found" });
-      }
-
-      return res.json({ success: true, message: "Password updated" });
-    } catch (error) {
-      next(error);
+  handle(async (req, res) => {
+    const password = String(req.body.password || "");
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return fail(res, 400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
     }
-  },
+
+    const changed = await User.updatePasswordById(req.params.id, hashPassword(password));
+    if (!changed) {
+      return fail(res, 404, "User not found");
+    }
+    res.json({ success: true, message: "Password reset" });
+  }),
 );
 
 router.delete(
   "/users/:id",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const deleted = await User.deleteUserById(req.params.id);
-      if (!deleted) {
-        return res
-          .status(404)
-          .json({ success: false, message: "User not found" });
-      }
-
-      return res.json({ success: true, message: "User deleted" });
-    } catch (error) {
-      next(error);
+  handle(async (req, res) => {
+    const existing = await User.findById(req.params.id);
+    if (!existing) {
+      return fail(res, 404, "User not found");
     }
-  },
+    if (Number(existing.id) === Number(req.user.id)) {
+      return fail(res, 400, "You can't delete your own account");
+    }
+    if (existing.role === "trainer" && (await countClients(existing.id))) {
+      return fail(res, 409, "Reassign this trainer's clients before deleting them");
+    }
+
+    await User.deleteUserById(existing.id);
+    res.json({ success: true, message: "User deleted" });
+  }),
 );
+
+/* ---------- Programs (view, activate/deactivate, transfer, delete) ---------- */
 
 router.get(
   "/programs",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const search = req.query.search || "";
-      const limit = Number(req.query.limit) || 50;
-      const offset = Number(req.query.offset) || 0;
-
-      const programs = await WorkoutProgram.listProgramsForAdmin({
-        search,
-        limit,
-        offset,
-      });
-      return res.json({ success: true, data: { programs } });
-    } catch (error) {
-      next(error);
-    }
-  },
+  handle(async (req, res) => {
+    const programs = await WorkoutProgram.listProgramsForAdmin({ search: req.query.search || "" });
+    res.json({ success: true, data: { programs } });
+  }),
 );
 
 router.get(
-  "/assignments/:id",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const assignments = await Assignment.listAssignmentsForAdmin();
-      const assignment = assignments.find(
-        (item) => Number(item.id) === Number(req.params.id),
-      );
-
-      if (!assignment) {
-        return res
-          .status(404)
-          .json({ success: false, message: "Assignment not found" });
-      }
-
-      return res.json({ success: true, data: { assignment } });
-    } catch (error) {
-      next(error);
+  "/programs/:id",
+  handle(async (req, res) => {
+    const program = await WorkoutProgram.findProgramById(req.params.id);
+    if (!program) {
+      return fail(res, 404, "Program not found");
     }
-  },
-);
-
-router.post(
-  "/programs",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const { title, description, is_active = true, trainer_id } = req.body;
-      if (!title) {
-        return res
-          .status(400)
-          .json({ success: false, message: "Program title is required" });
-      }
-
-      const program = await WorkoutProgram.createProgram({
-        trainerId: trainer_id || req.user.id,
-        title,
-        description,
-        isActive: Boolean(is_active),
-      });
-
-      return res
-        .status(201)
-        .json({ success: true, message: "Program created", data: { program } });
-    } catch (error) {
-      next(error);
-    }
-  },
+    const [workouts, assignments] = await Promise.all([
+      ProgramWorkout.listWorkoutsWithExercises(program.id),
+      Assignment.listAssignmentsForAdmin(),
+    ]);
+    res.json({
+      success: true,
+      data: {
+        program,
+        workouts,
+        assignments: assignments.filter((item) => item.workout_program_id === program.id),
+      },
+    });
+  }),
 );
 
 router.put(
   "/programs/:id",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const updated = await WorkoutProgram.updateProgramByAdmin(
-        req.params.id,
-        req.body,
-      );
-      if (!updated) {
-        return res
-          .status(404)
-          .json({ success: false, message: "Program not found" });
-      }
-
-      return res.json({ success: true, message: "Program updated" });
-    } catch (error) {
-      next(error);
+  handle(async (req, res) => {
+    const updates = {};
+    if (req.body.is_active !== undefined) {
+      updates.is_active = Boolean(req.body.is_active);
     }
-  },
+    if (req.body.trainer_id !== undefined) {
+      const trainer = await User.findById(req.body.trainer_id);
+      if (!trainer || trainer.role !== "trainer") {
+        return fail(res, 400, "Programs can only be transferred to a trainer");
+      }
+      updates.trainer_id = trainer.id;
+    }
+    if (!Object.keys(updates).length) {
+      return fail(res, 400, "Nothing to update");
+    }
+
+    const updated = await WorkoutProgram.updateProgramByAdmin(req.params.id, updates);
+    if (!updated) {
+      return fail(res, 404, "Program not found");
+    }
+    res.json({ success: true, message: "Program updated" });
+  }),
 );
 
 router.delete(
   "/programs/:id",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const deleted = await WorkoutProgram.deleteProgramByAdmin(req.params.id);
-      if (!deleted) {
-        return res
-          .status(404)
-          .json({ success: false, message: "Program not found" });
-      }
-
-      return res.json({ success: true, message: "Program deleted" });
-    } catch (error) {
-      next(error);
+  handle(async (req, res) => {
+    const deleted = await WorkoutProgram.deleteProgramByAdmin(req.params.id);
+    if (!deleted) {
+      return fail(res, 404, "Program not found");
     }
-  },
+    res.json({ success: true, message: "Program deleted" });
+  }),
 );
+
+/* ---------- Assignments (view, change status/due date, delete) ---------- */
 
 router.get(
   "/assignments",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const assignments = await Assignment.listAssignmentsForAdmin();
-      return res.json({ success: true, data: { assignments } });
-    } catch (error) {
-      next(error);
-    }
-  },
-);
-
-router.post(
-  "/assignments",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const { client_id, workout_program_id, due_date, status, notes } =
-        req.body;
-      if (!client_id || !workout_program_id) {
-        return res
-          .status(400)
-          .json({
-            success: false,
-            message: "client_id and workout_program_id are required",
-          });
-      }
-
-      const assignment = await Assignment.assignProgramToClient({
-        clientId: client_id,
-        workoutProgramId: workout_program_id,
-        assignedBy: req.user.id,
-        dueDate: due_date,
-        status,
-        notes,
-      });
-
-      return res
-        .status(201)
-        .json({
-          success: true,
-          message: "Assignment created",
-          data: { assignment },
-        });
-    } catch (error) {
-      next(error);
-    }
-  },
+  handle(async (req, res) => {
+    const assignments = await Assignment.listAssignmentsForAdmin();
+    res.json({ success: true, data: { assignments } });
+  }),
 );
 
 router.put(
   "/assignments/:id",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const updated = await Assignment.updateAssignmentByAdmin(
-        req.params.id,
-        req.body,
-      );
-
-      if (!updated) {
-        return res
-          .status(404)
-          .json({ success: false, message: "Assignment not found" });
+  handle(async (req, res) => {
+    const updates = {};
+    if (req.body.status !== undefined) {
+      if (!ASSIGNMENT_STATUSES.includes(req.body.status)) {
+        return fail(res, 400, "Invalid status");
       }
-
-      return res.json({ success: true, message: "Assignment updated" });
-    } catch (error) {
-      next(error);
+      updates.status = req.body.status;
     }
-  },
+    if (req.body.due_date !== undefined) {
+      updates.due_date = req.body.due_date || null;
+    }
+    if (!Object.keys(updates).length) {
+      return fail(res, 400, "Nothing to update");
+    }
+
+    const updated = await Assignment.updateAssignmentByAdmin(req.params.id, updates);
+    if (!updated) {
+      return fail(res, 404, "Assignment not found");
+    }
+    res.json({ success: true, message: "Assignment updated" });
+  }),
 );
 
 router.delete(
   "/assignments/:id",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const deleted = await Assignment.deleteAssignmentByAdmin(req.params.id);
-      if (!deleted) {
-        return res
-          .status(404)
-          .json({ success: false, message: "Assignment not found" });
-      }
-
-      return res.json({ success: true, message: "Assignment deleted" });
-    } catch (error) {
-      next(error);
+  handle(async (req, res) => {
+    const deleted = await Assignment.deleteAssignmentByAdmin(req.params.id);
+    if (!deleted) {
+      return fail(res, 404, "Assignment not found");
     }
-  },
+    res.json({ success: true, message: "Assignment deleted" });
+  }),
 );
 
-router.post(
-  "/exercises",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const { name, description, category, equipment, difficulty } = req.body;
-      if (!name) {
-        return res
-          .status(400)
-          .json({ success: false, message: "Exercise name is required" });
-      }
-
-      const exercise = await Exercise.createExercise({
-        name,
-        description,
-        category,
-        equipment,
-        difficulty,
-        createdBy: req.user.id,
-      });
-
-      return res
-        .status(201)
-        .json({
-          success: true,
-          message: "Exercise created",
-          data: { exercise },
-        });
-    } catch (error) {
-      next(error);
-    }
-  },
-);
+/* ---------- Exercises (view, delete) ---------- */
 
 router.get(
   "/exercises",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const search = req.query.search || "";
-      const limit = Number(req.query.limit) || 50;
-      const offset = Number(req.query.offset) || 0;
-
-      const exercises = await Exercise.listExercisesForAdmin({
-        search,
-        limit,
-        offset,
-      });
-
-      return res.json({ success: true, data: { exercises } });
-    } catch (error) {
-      next(error);
-    }
-  },
-);
-
-router.put(
-  "/exercises/:id",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const updated = await Exercise.updateExerciseByAdmin(
-        req.params.id,
-        req.body,
-      );
-
-      if (!updated) {
-        return res
-          .status(404)
-          .json({ success: false, message: "Exercise not found" });
-      }
-
-      return res.json({ success: true, message: "Exercise updated" });
-    } catch (error) {
-      next(error);
-    }
-  },
+  handle(async (req, res) => {
+    const exercises = await Exercise.listExercisesForAdmin({ search: req.query.search || "" });
+    res.json({ success: true, data: { exercises } });
+  }),
 );
 
 router.delete(
   "/exercises/:id",
-  authenticate,
-  requireRole("admin"),
-  async (req, res, next) => {
-    try {
-      const deleted = await Exercise.deleteExerciseByAdmin(req.params.id);
-
-      if (!deleted) {
-        return res
-          .status(404)
-          .json({ success: false, message: "Exercise not found" });
-      }
-
-      return res.json({ success: true, message: "Exercise deleted" });
-    } catch (error) {
-      next(error);
+  handle(async (req, res) => {
+    const deleted = await Exercise.deleteExerciseByAdmin(req.params.id);
+    if (!deleted) {
+      return fail(res, 404, "Exercise not found");
     }
-  },
+    res.json({ success: true, message: "Exercise deleted" });
+  }),
+);
+
+/* ---------- Logged sessions (view, delete) ---------- */
+
+router.get(
+  "/sessions",
+  handle(async (req, res) => {
+    const sessions = await WorkoutSession.listSessionsForAdmin({
+      clientId: req.query.client_id || null,
+      trainerId: req.query.trainer_id || null,
+      limit: Math.min(Number(req.query.limit) || 100, 500),
+    });
+    res.json({ success: true, data: { sessions } });
+  }),
+);
+
+router.delete(
+  "/sessions/:id",
+  handle(async (req, res) => {
+    const deleted = await WorkoutSession.deleteSession(req.params.id);
+    if (!deleted) {
+      return fail(res, 404, "Session not found");
+    }
+    res.json({ success: true, message: "Session deleted" });
+  }),
 );
 
 module.exports = router;

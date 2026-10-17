@@ -12,9 +12,12 @@ INSERT INTO exercises (name, description, category, equipment, difficulty, creat
 INSERT INTO workout_programs (trainer_id, title, description, is_active) VALUES
   (2, 'Beginner Strength', 'Simple full-body plan for new clients', 1);
 
-INSERT INTO workout_program_exercises (workout_program_id, exercise_id, order_index, sets, reps, notes) VALUES
-  (1, 1, 1, 3, '10', 'Focus on form'),
-  (1, 2, 2, 3, '12', 'Controlled tempo');
+INSERT INTO program_workouts (workout_program_id, name, order_index) VALUES
+  (1, 'Workout A', 1);
+
+INSERT INTO workout_program_exercises (workout_program_id, workout_id, exercise_id, order_index, sets, reps, notes) VALUES
+  (1, 1, 1, 1, 3, '10', 'Focus on form'),
+  (1, 1, 2, 2, 3, '12', 'Controlled tempo');
 
 INSERT INTO client_workout_assignments (client_id, workout_program_id, assigned_by, due_date, status, notes) VALUES
   (3, 1, 2, '2026-08-15', 'assigned', 'Start with 3 sessions per week');

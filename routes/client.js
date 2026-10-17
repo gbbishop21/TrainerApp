@@ -5,6 +5,9 @@ const {
   listAssignments,
   listProgress,
   createProgress,
+  listSessions,
+  createSession,
+  stats,
 } = require("../controllers/clientController");
 
 const router = express.Router();
@@ -18,5 +21,8 @@ router.get(
 );
 router.get("/progress", authenticate, requireRole("client"), listProgress);
 router.post("/progress", authenticate, requireRole("client"), createProgress);
+router.get("/sessions", authenticate, requireRole("client"), listSessions);
+router.post("/sessions", authenticate, requireRole("client"), createSession);
+router.get("/stats", authenticate, requireRole("client"), stats);
 
 module.exports = router;

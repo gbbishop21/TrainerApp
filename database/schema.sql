@@ -14,6 +14,7 @@ CREATE TABLE users (
   trainer_id BIGINT UNSIGNED NULL,
   is_admin TINYINT(1) NOT NULL DEFAULT 0,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
+  weight_unit ENUM('kg', 'lb') NOT NULL DEFAULT 'kg',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -52,6 +53,9 @@ CREATE TABLE workout_programs (
   title VARCHAR(150) NOT NULL,
   description TEXT NULL,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
+  is_shared TINYINT(1) NOT NULL DEFAULT 0,
+  copied_from_program_id BIGINT UNSIGNED NULL,
+  copied_from_trainer_id BIGINT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -59,16 +63,42 @@ CREATE TABLE workout_programs (
   CONSTRAINT fk_workout_programs_trainer
     FOREIGN KEY (trainer_id) REFERENCES users(id)
     ON DELETE CASCADE
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_workout_programs_copied_program
+    FOREIGN KEY (copied_from_program_id) REFERENCES workout_programs(id)
+    ON DELETE SET NULL
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_workout_programs_copied_trainer
+    FOREIGN KEY (copied_from_trainer_id) REFERENCES users(id)
+    ON DELETE SET NULL
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+CREATE TABLE program_workouts (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  workout_program_id BIGINT UNSIGNED NOT NULL,
+  name VARCHAR(150) NOT NULL,
+  order_index INT UNSIGNED NOT NULL DEFAULT 1,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_program_workouts_program (workout_program_id),
+  CONSTRAINT fk_program_workouts_program
+    FOREIGN KEY (workout_program_id) REFERENCES workout_programs(id)
+    ON DELETE CASCADE
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE workout_program_exercises (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   workout_program_id BIGINT UNSIGNED NOT NULL,
+  workout_id BIGINT UNSIGNED NULL,
   exercise_id BIGINT UNSIGNED NOT NULL,
   order_index INT UNSIGNED NOT NULL DEFAULT 1,
   sets INT UNSIGNED NOT NULL DEFAULT 3,
   reps VARCHAR(50) NOT NULL DEFAULT '10',
+  target_weight_kg DECIMAL(6,2) NULL,
   duration_minutes INT UNSIGNED NULL,
   rest_seconds INT UNSIGNED NULL,
   notes TEXT NULL,
@@ -78,8 +108,13 @@ CREATE TABLE workout_program_exercises (
   UNIQUE KEY uq_workout_program_order (workout_program_id, order_index),
   KEY idx_workout_program_exercises_program (workout_program_id),
   KEY idx_workout_program_exercises_exercise (exercise_id),
+  KEY idx_workout_program_exercises_workout (workout_id),
   CONSTRAINT fk_program_exercises_program
     FOREIGN KEY (workout_program_id) REFERENCES workout_programs(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_program_exercises_workout
+    FOREIGN KEY (workout_id) REFERENCES program_workouts(id)
     ON DELETE CASCADE
     ON UPDATE CASCADE,
   CONSTRAINT fk_program_exercises_exercise
@@ -114,6 +149,75 @@ CREATE TABLE client_workout_assignments (
   CONSTRAINT fk_client_assignments_assigned_by
     FOREIGN KEY (assigned_by) REFERENCES users(id)
     ON DELETE CASCADE
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE workout_sessions (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  client_id BIGINT UNSIGNED NOT NULL,
+  assignment_id BIGINT UNSIGNED NOT NULL,
+  workout_id BIGINT UNSIGNED NULL,
+  workout_name VARCHAR(150) NOT NULL,
+  session_date DATE NOT NULL,
+  notes TEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_workout_sessions_client (client_id),
+  KEY idx_workout_sessions_assignment (assignment_id),
+  CONSTRAINT fk_workout_sessions_client
+    FOREIGN KEY (client_id) REFERENCES users(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_workout_sessions_assignment
+    FOREIGN KEY (assignment_id) REFERENCES client_workout_assignments(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_workout_sessions_workout
+    FOREIGN KEY (workout_id) REFERENCES program_workouts(id)
+    ON DELETE SET NULL
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE workout_session_exercises (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  session_id BIGINT UNSIGNED NOT NULL,
+  program_exercise_id BIGINT UNSIGNED NULL,
+  exercise_name VARCHAR(150) NOT NULL,
+  target_sets INT UNSIGNED NULL,
+  target_reps VARCHAR(50) NULL,
+  target_weight_kg DECIMAL(6,2) NULL,
+  note TEXT NULL,
+  PRIMARY KEY (id),
+  KEY idx_session_exercises_session (session_id),
+  CONSTRAINT fk_session_exercises_session
+    FOREIGN KEY (session_id) REFERENCES workout_sessions(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_session_exercises_program_exercise
+    FOREIGN KEY (program_exercise_id) REFERENCES workout_program_exercises(id)
+    ON DELETE SET NULL
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE workout_session_sets (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  session_id BIGINT UNSIGNED NOT NULL,
+  program_exercise_id BIGINT UNSIGNED NULL,
+  exercise_name VARCHAR(150) NOT NULL,
+  set_number INT UNSIGNED NOT NULL,
+  target_reps VARCHAR(50) NULL,
+  target_weight_kg DECIMAL(6,2) NULL,
+  reps INT UNSIGNED NULL,
+  weight_kg DECIMAL(6,2) NULL,
+  PRIMARY KEY (id),
+  KEY idx_session_sets_session (session_id),
+  CONSTRAINT fk_session_sets_session
+    FOREIGN KEY (session_id) REFERENCES workout_sessions(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE,
+  CONSTRAINT fk_session_sets_program_exercise
+    FOREIGN KEY (program_exercise_id) REFERENCES workout_program_exercises(id)
+    ON DELETE SET NULL
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

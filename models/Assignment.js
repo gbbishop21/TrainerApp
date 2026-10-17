@@ -75,6 +75,14 @@ async function listAssignmentsForClient(clientId) {
   return rows;
 }
 
+async function findAssignmentForClient(assignmentId, clientId) {
+  const [rows] = await query(
+    "SELECT id, client_id, workout_program_id, status FROM client_workout_assignments WHERE id = ? AND client_id = ? LIMIT 1",
+    [assignmentId, clientId],
+  );
+  return rows[0] || null;
+}
+
 async function updateAssignmentByAdmin(assignmentId, updates) {
   const fields = [];
   const values = [];
@@ -131,6 +139,7 @@ module.exports = {
   listAssignmentsForTrainer,
   listAssignmentsForAdmin,
   listAssignmentsForClient,
+  findAssignmentForClient,
   updateAssignmentByAdmin,
   deleteAssignmentByAdmin,
 };

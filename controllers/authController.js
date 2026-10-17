@@ -89,7 +89,7 @@ async function register(req, res, next) {
         user: {
           ...newUser,
           role: effectiveRole,
-          is_admin: Boolean(newUser.is_admin),
+          is_admin: effectiveRole === "admin",
           is_active:
             newUser.is_active !== undefined ? Boolean(newUser.is_active) : true,
         },
@@ -127,6 +127,13 @@ async function login(req, res, next) {
         .json({ success: false, message: "Invalid credentials" });
     }
 
+    if (user.is_active !== undefined && !user.is_active) {
+      return res.status(403).json({
+        success: false,
+        message: "This account has been deactivated. Contact an administrator.",
+      });
+    }
+
     const effectiveRole = getEffectiveRole(user);
     const token = signToken({ id: user.id, role: effectiveRole });
 
@@ -141,9 +148,10 @@ async function login(req, res, next) {
           email: user.email,
           role: effectiveRole,
           trainer_id: user.trainer_id,
-          is_admin: Boolean(user.is_admin),
+          is_admin: effectiveRole === "admin",
           is_active:
             user.is_active !== undefined ? Boolean(user.is_active) : true,
+          weight_unit: user.weight_unit || "kg",
         },
         token,
       },
@@ -153,7 +161,28 @@ async function login(req, res, next) {
   }
 }
 
+async function updatePreferences(req, res, next) {
+  try {
+    const { weight_unit } = req.body;
+    if (!["kg", "lb"].includes(weight_unit)) {
+      return res
+        .status(400)
+        .json({ success: false, message: "weight_unit must be kg or lb" });
+    }
+
+    await User.updateWeightUnit(req.user.id, weight_unit);
+    return res.json({
+      success: true,
+      message: "Preferences saved",
+      data: { weight_unit },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   register,
   login,
+  updatePreferences,
 };

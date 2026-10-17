@@ -1,0 +1,269 @@
+/* Admin panel extras on top of dashboard.css. */
+
+body {
+  --series-1: #3987e5;
+  --chart-grid: rgba(255, 255, 255, 0.08);
+  --chart-axis: rgba(255, 255, 255, 0.22);
+  --chart-surface: #0b1626;
+}
+
+.pill-admin {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+}
+
+.btn-primary-sm {
+  border: none;
+  border-radius: 10px;
+  padding: 9px 14px;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+  color: #fff;
+  background: linear-gradient(135deg, var(--primary), #2f6ae5);
+}
+
+.role-pill {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+}
+
+.status-off {
+  color: #fca5a5;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  justify-content: flex-end;
+}
+
+.row-actions .btn-link {
+  font-size: 0.85rem;
+}
+
+.btn-link.danger {
+  color: #fca5a5;
+}
+
+.data-table tr.selected td {
+  background: rgba(79, 140, 255, 0.08);
+}
+
+.data-table select {
+  padding: 6px 8px;
+  font-size: 0.85rem;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table th.num {
+  text-align: right;
+}
+
+/* Stat tiles */
+
+.stat-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+}
+
+.stat-tile {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: rgba(9, 20, 36, 0.9);
+  border: 1px solid var(--border);
+}
+
+.stat-tile .stat-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.stat-tile .stat-value {
+  font-size: 1.9rem;
+  font-weight: 700;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-tile .stat-note {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 2px;
+}
+
+/* Charts */
+
+.chart-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.chart-sub {
+  margin: 4px 0 14px;
+}
+
+.chart {
+  position: relative;
+  width: 100%;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart .axis-label {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .grid-line {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+
+.chart .baseline {
+  stroke: var(--chart-axis);
+  stroke-width: 1;
+}
+
+.chart .bar {
+  fill: var(--series-1);
+}
+
+.chart .hit:hover + .bar,
+.chart .bar.active {
+  opacity: 0.8;
+}
+
+.chart .line {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart .marker {
+  fill: var(--series-1);
+  stroke: var(--chart-surface);
+  stroke-width: 2;
+}
+
+.chart .crosshair {
+  stroke: var(--chart-axis);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.chart-empty {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+}
+
+.hbar-list {
+  display: grid;
+  gap: 10px;
+}
+
+.hbar-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 38%) 1fr auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.hbar-label {
+  font-size: 0.9rem;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.hbar-label small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.hbar-track {
+  height: 14px;
+}
+
+.hbar-fill {
+  height: 100%;
+  min-width: 2px;
+  background: var(--series-1);
+  border-radius: 0 4px 4px 0;
+}
+
+.hbar-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.viz-tooltip {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #0f1d33;
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.viz-tooltip strong {
+  display: block;
+  font-size: 1rem;
+}
+
+.table-toggle {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.table-toggle summary {
+  cursor: pointer;
+}
+
+/* User detail */
+
+.detail-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  margin-bottom: 16px;
+}
+
+.detail-grid div span {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.data-table td > .btn-link:first-child {
+  text-align: left;
+  padding-left: 0;
+}
