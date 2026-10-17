@@ -82,10 +82,13 @@ loginForm?.addEventListener("submit", async (event) => {
       body: JSON.stringify({ email, password }),
     });
 
-    const result = await response.json();
+    if (response.redirected) {
+      throw new Error("The sign-in request was redirected. Open the site using its https:// address and try again.");
+    }
+    const result = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(result.message || "Login failed");
+      throw new Error(result.message || `Login failed (status ${response.status})`);
     }
 
     localStorage.setItem("token", result.data.token);
