@@ -2,6 +2,7 @@ const express = require("express");
 const { authenticate, requireRole } = require("../middleware/auth");
 const {
   dashboard,
+  joinTrainer,
   listAssignments,
   listProgress,
   createProgress,
@@ -23,6 +24,7 @@ router.get("/progress", authenticate, requireRole("client"), listProgress);
 router.post("/progress", authenticate, requireRole("client"), createProgress);
 router.get("/sessions", authenticate, requireRole("client"), listSessions);
 router.post("/sessions", authenticate, requireRole("client"), createSession);
+router.post("/trainer", authenticate, requireRole("client"), joinTrainer);
 router.get("/stats", authenticate, requireRole("client"), stats);
 
 module.exports = router;

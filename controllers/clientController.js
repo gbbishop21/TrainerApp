@@ -3,6 +3,7 @@ const ProgressLog = require("../models/ProgressLog");
 const ProgramWorkout = require("../models/ProgramWorkout");
 const WorkoutProgramExercise = require("../models/WorkoutProgramExercise");
 const WorkoutSession = require("../models/WorkoutSession");
+const User = require("../models/User");
 
 async function enrichAssignmentsWithWorkouts(assignments) {
   return Promise.all(
@@ -13,6 +14,14 @@ async function enrichAssignmentsWithWorkouts(assignments) {
       ),
     })),
   );
+}
+
+async function currentTrainer(trainerId) {
+  if (!trainerId) return null;
+  const trainer = await User.findById(trainerId);
+  return trainer && trainer.role === "trainer"
+    ? { id: trainer.id, name: trainer.name, username: trainer.username }
+    : null;
 }
 
 async function dashboard(req, res, next) {
@@ -37,6 +46,7 @@ async function dashboard(req, res, next) {
           role: req.user.role,
           weight_unit: req.user.weight_unit || "kg",
         },
+        trainer: await currentTrainer(req.user.trainer_id),
         assignments: detailedAssignments,
         sessions,
         stats,
@@ -258,8 +268,35 @@ async function stats(req, res, next) {
   }
 }
 
+// A signed-in client joins (or switches to) a trainer using the trainer's code.
+async function joinTrainer(req, res, next) {
+  try {
+    const trainer = await User.findTrainerByCode(req.body.trainer_code);
+    if (!trainer) {
+      return res
+        .status(404)
+        .json({ success: false, message: "No trainer found with that code. Check it with your trainer" });
+    }
+    if (Number(trainer.id) === Number(req.user.trainer_id)) {
+      return res
+        .status(400)
+        .json({ success: false, message: `You're already training with ${trainer.name}` });
+    }
+
+    await User.updateUserById(req.user.id, { trainer_id: trainer.id });
+    return res.json({
+      success: true,
+      message: `You're now training with ${trainer.name}`,
+      data: { trainer: { id: trainer.id, name: trainer.name, username: trainer.username } },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   dashboard,
+  joinTrainer,
   listAssignments,
   listProgress,
   createProgress,

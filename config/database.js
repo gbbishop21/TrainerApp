@@ -9,16 +9,35 @@ try {
   mysql = null;
 }
 
+// Connection settings. Local/Docker use DB_*; Railway's MySQL service exposes
+// MYSQL* variables and a MYSQL_URL, so those are accepted too.
+function readDbSettings(env = process.env) {
+  const url = env.DB_URL || env.MYSQL_URL || env.DATABASE_URL;
+  if (url && /^mysql:\/\//i.test(url)) {
+    const parsed = new URL(url);
+    return {
+      host: parsed.hostname,
+      port: Number(parsed.port) || 3306,
+      user: decodeURIComponent(parsed.username),
+      password: decodeURIComponent(parsed.password),
+      database: parsed.pathname.replace(/^\//, "") || "trainer_management",
+    };
+  }
+  return {
+    host: env.DB_HOST || env.MYSQLHOST || "localhost",
+    port: Number(env.DB_PORT || env.MYSQLPORT) || 3306,
+    user: env.DB_USER || env.MYSQLUSER || "root",
+    password: env.DB_PASSWORD ?? env.MYSQLPASSWORD ?? "",
+    database: env.DB_NAME || env.MYSQLDATABASE || "trainer_management",
+  };
+}
+
 const dbConfig = {
-  host: process.env.DB_HOST || "localhost",
-  port: Number(process.env.DB_PORT) || 3306,
-  user: process.env.DB_USER || "root",
-  password: process.env.DB_PASSWORD || "",
-  database: process.env.DB_NAME || "trainer_management",
+  ...readDbSettings(),
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
-  connectTimeout: 5000,
+  connectTimeout: 10000,
 };
 
 let pool = null;
@@ -335,8 +354,72 @@ async function ensureTrainingSupport() {
   }
 }
 
+// Creates any missing table from database/schema.sql. Hosted databases (e.g.
+// Railway) never run the Docker init scripts, so the app builds its own schema.
+// The file's CREATE DATABASE / USE lines are skipped: the connection already
+// points at the right database, whatever it is called.
+async function ensureSchema() {
+  const fs = require("fs");
+  const sql = fs.readFileSync(path.resolve(__dirname, "../database/schema.sql"), "utf8");
+  const statements = sql
+    .split(/;\s*(?:\r?\n|$)/)
+    .map((statement) => statement.trim())
+    .filter((statement) => /^CREATE TABLE/i.test(statement))
+    .map((statement) => statement.replace(/^CREATE TABLE\s+(?!IF NOT EXISTS)/i, "CREATE TABLE IF NOT EXISTS "));
+
+  const connection = await connect();
+  for (const statement of statements) {
+    await connection.query(statement);
+  }
+}
+
+async function ensureTrainerCodes() {
+  const connection = await connect();
+  if (!(await columnExists(connection, "users", "trainer_code"))) {
+    await connection.query(
+      "ALTER TABLE users ADD COLUMN trainer_code VARCHAR(12) NULL AFTER trainer_id, ADD UNIQUE KEY uq_users_trainer_code (trainer_code)",
+    );
+  }
+  const [trainers] = await connection.query(
+    "SELECT id FROM users WHERE role = 'trainer' AND trainer_code IS NULL",
+  );
+  if (trainers.length) {
+    const User = require("../models/User");
+    for (const trainer of trainers) {
+      await User.assignTrainerCode(trainer.id);
+    }
+  }
+}
+
+// Waits for the database to accept connections (a hosted DB can start after
+// the app), retrying with a short backoff before giving up.
+async function waitForDatabase({ attempts = 15, delayMs = 2000 } = {}) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const connection = await connect();
+      await connection.query("SELECT 1");
+      return;
+    } catch (error) {
+      const reason = error.message || error.code || String(error);
+      console.warn(`Database not reachable (attempt ${attempt}/${attempts}) at ${dbConfig.host}:${dbConfig.port}: ${reason}`);
+      if (attempt === attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
+// Runs every startup step in order. Each step needs the previous one
+// (tables before columns, columns before data).
+async function bootstrapDatabase() {
+  await waitForDatabase();
+  await ensureSchema();
+  await ensureUserTableSupport();
+  await ensureTrainingSupport();
+  await ensureTrainerCodes();
+}
+
 function getStatusMessage() {
-  return `MySQL config -> host=${dbConfig.host}, database=${dbConfig.database}`;
+  return `MySQL config -> host=${dbConfig.host}:${dbConfig.port}, database=${dbConfig.database}, user=${dbConfig.user}`;
 }
 
 module.exports = {
@@ -346,5 +429,7 @@ module.exports = {
   dbConfig,
   ensureUserTableSupport,
   ensureTrainingSupport,
+  bootstrapDatabase,
+  readDbSettings,
   getStatusMessage,
 };

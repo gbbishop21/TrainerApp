@@ -13,6 +13,7 @@ const ProgressLog = require("../models/ProgressLog");
 const WorkoutSession = require("../models/WorkoutSession");
 const Analytics = require("../models/Analytics");
 const { hashPassword } = require("../utils/password");
+const { formatTrainerCode } = require("../utils/trainerCode");
 
 const router = express.Router();
 router.use(authenticate, requireRole("admin"));
@@ -44,6 +45,7 @@ function publicUser(user) {
   return {
     id: user.id,
     username: user.username,
+    trainer_code: formatTrainerCode(user.trainer_code),
     name: user.name,
     email: user.email,
     role: user.role,
@@ -262,6 +264,9 @@ router.put(
       is_admin: role === "admin",
       is_active: Boolean(isActive),
     });
+    if (role === "trainer") {
+      await User.ensureTrainerCode(existing.id);
+    }
 
     res.json({ success: true, message: "User updated" });
   }),

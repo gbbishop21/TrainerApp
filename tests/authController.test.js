@@ -43,7 +43,7 @@ test("register requires a username for trainer accounts", async () => {
     createRequest({
       name: "Trainer One",
       email: "trainer@example.com",
-      password: "secret",
+      password: "secret123",
       role: "trainer",
     }),
     response,
@@ -54,14 +54,14 @@ test("register requires a username for trainer accounts", async () => {
   assert.match(response.body.message, /username is required/i);
 });
 
-test("register requires a trainer username for client accounts", async () => {
+test("register requires a trainer code for client accounts", async () => {
   const response = createResponse();
 
   await authController.register(
     createRequest({
       name: "Client One",
       email: "client@example.com",
-      password: "secret",
+      password: "secret123",
       role: "client",
     }),
     response,
@@ -69,7 +69,7 @@ test("register requires a trainer username for client accounts", async () => {
   );
 
   assert.equal(response.statusCode, 400);
-  assert.match(response.body.message, /trainer username is required/i);
+  assert.match(response.body.message, /trainer's code/i);
 });
 
 test("register links a client to the named trainer and login returns username", async () => {
@@ -104,7 +104,7 @@ test("register links a client to the named trainer and login returns username", 
     createRequest({
       name: "Client One",
       email: "client@example.com",
-      password: "secret",
+      password: "secret123",
       role: "client",
       trainer_username: "coach-11",
     }),
@@ -126,7 +126,7 @@ test("register links a client to the named trainer and login returns username", 
         trainer_id: 11,
         is_admin: 0,
         is_active: 1,
-        password: hashPassword("secret"),
+        password: hashPassword("secret123"),
       };
     }
     return null;
@@ -134,7 +134,7 @@ test("register links a client to the named trainer and login returns username", 
 
   const loginResponse = createResponse();
   await authController.login(
-    createRequest({ email: "sign-in@example.com", password: "secret" }),
+    createRequest({ email: "sign-in@example.com", password: "secret123" }),
     loginResponse,
     () => {},
   );

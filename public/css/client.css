@@ -879,3 +879,38 @@ details[open] > summary::before {
     min-width: 0;
   }
 }
+
+
+/* Trainer link */
+
+.coach-line {
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.join-card {
+  border-color: rgba(110, 231, 183, 0.45);
+}
+
+.join-form {
+  display: flex;
+  gap: 10px;
+  max-width: 420px;
+}
+
+.join-form input {
+  flex: 1;
+  min-width: 0;
+  font-size: 1.1rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.join-form button[type="submit"] {
+  margin-top: 0;
+}
+
+.join-form button[type="submit"]:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

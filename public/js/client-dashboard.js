@@ -669,6 +669,88 @@ const renderUnitToggle = mountUnitToggle($("unit-toggle"), () => {
   }
 });
 
+/* ---------- Trainer link ---------- */
+
+let joinLookup = null; // trainer found for the code being typed
+
+function renderTrainerLink() {
+  const trainer = state.trainer;
+  $("coach-line").innerHTML = trainer
+    ? `<span class="muted small">Coach</span> <strong>${escapeHtml(trainer.name)}</strong> <button type="button" class="btn-link" id="change-trainer">Change</button>`
+    : '<span class="muted small">No trainer yet</span>';
+
+  const mustJoin = !trainer;
+  if (mustJoin) $("trainer-join").hidden = false;
+  $("join-title").textContent = mustJoin ? "Join your trainer" : "Switch trainer";
+  $("join-sub").textContent = mustJoin
+    ? "Enter the 6-character code your trainer gave you."
+    : `You're training with ${trainer.name}. Enter another trainer's code to switch. Programs you already have stay with you.`;
+  $("join-cancel").hidden = mustJoin;
+}
+
+$("coach-line").addEventListener("click", (event) => {
+  if (event.target.id !== "change-trainer") return;
+  $("trainer-join").hidden = false;
+  $("join-code").focus();
+  $("trainer-join").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
+});
+
+$("join-cancel").addEventListener("click", () => {
+  $("trainer-join").hidden = true;
+  $("join-form").reset();
+  $("join-result").textContent = "";
+  $("join-submit").disabled = true;
+});
+
+let joinTimer = null;
+$("join-code").addEventListener("input", () => {
+  clearTimeout(joinTimer);
+  joinLookup = null;
+  $("join-submit").disabled = true;
+  const code = $("join-code").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length < 6) {
+    $("join-result").textContent = "";
+    return;
+  }
+  joinTimer = setTimeout(async () => {
+    $("join-result").textContent = "Checking code…";
+    try {
+      const response = await fetch(`/auth/trainer-code/${encodeURIComponent(code)}`);
+      const result = await response.json().catch(() => ({}));
+      if (code !== $("join-code").value.toUpperCase().replace(/[^A-Z0-9]/g, "")) return;
+      if (response.ok) {
+        joinLookup = result.data.trainer;
+        $("join-result").textContent = `✓ ${joinLookup.name} (@${joinLookup.username})`;
+        $("join-submit").disabled = false;
+      } else {
+        $("join-result").textContent = result.message || "No trainer found with that code";
+      }
+    } catch {
+      $("join-result").textContent = "Couldn't check the code right now.";
+    }
+  }, 300);
+});
+
+$("join-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!joinLookup) return;
+  if (state.trainer && !window.confirm(`Switch from ${state.trainer.name} to ${joinLookup.name}?`)) return;
+  try {
+    const result = await apiRequest("/client/trainer", {
+      method: "POST",
+      body: JSON.stringify({ trainer_code: $("join-code").value }),
+    });
+    $("join-form").reset();
+    $("join-result").textContent = "";
+    $("join-submit").disabled = true;
+    $("trainer-join").hidden = true;
+    showToast(`${result.message} 🎉`);
+    await loadDashboard();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+
 /* ---------- Startup ---------- */
 
 async function loadDashboard() {
@@ -677,6 +759,7 @@ async function loadDashboard() {
   state.sessions = data.sessions || [];
   state.logs = data.logs || [];
   state.stats = data.stats;
+  state.trainer = data.trainer || null;
 
   if (data.client?.weight_unit && data.client.weight_unit !== getWeightUnit()) {
     setStoredWeightUnit(data.client.weight_unit);
@@ -692,6 +775,7 @@ async function loadDashboard() {
   }
 
   renderPlayer();
+  renderTrainerLink();
   renderPrograms();
   renderWorkouts();
   renderBoard();

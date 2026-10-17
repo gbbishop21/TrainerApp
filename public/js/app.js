@@ -5,9 +5,10 @@ const toggleButtons = document.querySelectorAll(".switch-btn");
 const themeToggle = document.getElementById("theme-toggle");
 const registerRole = document.getElementById("register-role");
 const registerUsername = document.getElementById("register-username");
-const registerTrainerUsername = document.getElementById("register-trainer-username");
+const registerTrainerCode = document.getElementById("register-trainer-code");
+const trainerCodeResult = document.getElementById("trainer-code-result");
 const registerUsernameRow = document.querySelector('[data-register-field="username"]');
-const registerTrainerUsernameRow = document.querySelector('[data-register-field="trainer_username"]');
+const registerTrainerCodeRow = document.querySelector('[data-register-field="trainer_code"]');
 
 function setMode(mode) {
   const isLogin = mode === "login";
@@ -34,15 +35,15 @@ function updateRegisterFields() {
   if (registerUsernameRow) {
     registerUsernameRow.classList.toggle("hidden", !isTrainer);
   }
-  if (registerTrainerUsernameRow) {
-    registerTrainerUsernameRow.classList.toggle("hidden", isTrainer);
+  if (registerTrainerCodeRow) {
+    registerTrainerCodeRow.classList.toggle("hidden", isTrainer);
   }
 
   if (registerUsername) {
     registerUsername.required = isTrainer;
   }
-  if (registerTrainerUsername) {
-    registerTrainerUsername.required = !isTrainer;
+  if (registerTrainerCode) {
+    registerTrainerCode.required = !isTrainer;
   }
 }
 
@@ -110,7 +111,7 @@ registerForm?.addEventListener("submit", async (event) => {
   const password = document.getElementById("register-password").value;
   const role = registerRole?.value || "client";
   const username = registerUsername?.value.trim();
-  const trainer_username = registerTrainerUsername?.value.trim();
+  const trainer_code = registerTrainerCode?.value.trim();
 
   message.textContent = "Creating account...";
 
@@ -123,8 +124,8 @@ registerForm?.addEventListener("submit", async (event) => {
         email,
         password,
         role,
-        username,
-        trainer_username,
+        username: role === "trainer" ? username : undefined,
+        trainer_code: role === "client" ? trainer_code : undefined,
       }),
     });
 
@@ -147,5 +148,57 @@ registerForm?.addEventListener("submit", async (event) => {
   }
 });
 
+/* ---------- Trainer code lookup ---------- */
+
+// Shows who a code belongs to as the client types, so they know before
+// creating the account that they're joining the right trainer.
+let lookupTimer = null;
+let lookupSeq = 0;
+
+function setCodeResult(text, tone = "") {
+  if (!trainerCodeResult) return;
+  trainerCodeResult.textContent = text;
+  trainerCodeResult.dataset.tone = tone;
+}
+
+async function lookupTrainerCode() {
+  const code = (registerTrainerCode?.value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (code.length < 6) {
+    setCodeResult("Ask your trainer for their 6-character code.");
+    return;
+  }
+  const seq = ++lookupSeq;
+  setCodeResult("Checking code…");
+  try {
+    const response = await fetch(`/auth/trainer-code/${encodeURIComponent(code)}`);
+    const result = await response.json().catch(() => ({}));
+    if (seq !== lookupSeq) return;
+    if (response.ok) {
+      const trainer = result.data.trainer;
+      setCodeResult(`✓ You'll join ${trainer.name} (@${trainer.username})`, "ok");
+    } else {
+      setCodeResult(result.message || "No trainer found with that code", "error");
+    }
+  } catch {
+    if (seq === lookupSeq) setCodeResult("Couldn't check the code right now. You can still continue.", "error");
+  }
+}
+
+registerTrainerCode?.addEventListener("input", () => {
+  clearTimeout(lookupTimer);
+  lookupTimer = setTimeout(lookupTrainerCode, 300);
+});
+
 setMode("login");
 updateRegisterFields();
+
+// Invite links (/?code=ABC-123) open the client sign-up with the code filled in.
+const invitedCode = new URLSearchParams(window.location.search).get("code");
+if (invitedCode && registerTrainerCode) {
+  setMode("register");
+  if (registerRole) registerRole.value = "client";
+  updateRegisterFields();
+  registerTrainerCode.value = invitedCode;
+  lookupTrainerCode();
+  document.getElementById("login")?.scrollIntoView();
+}

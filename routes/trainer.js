@@ -2,6 +2,7 @@ const express = require("express");
 const { authenticate, requireRole } = require("../middleware/auth");
 const {
   dashboard,
+  regenerateCode,
   listSessions,
   createClient,
   listClients,
@@ -13,6 +14,7 @@ const {
 const router = express.Router();
 
 router.get("/dashboard", authenticate, requireRole("trainer"), dashboard);
+router.post("/code", authenticate, requireRole("trainer"), regenerateCode);
 router.get("/sessions", authenticate, requireRole("trainer"), listSessions);
 router.post("/clients", authenticate, requireRole("trainer"), createClient);
 router.get("/clients", authenticate, requireRole("trainer"), listClients);

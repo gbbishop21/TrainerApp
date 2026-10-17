@@ -198,6 +198,7 @@ async function loadDashboard() {
     renderUnitLabels();
   }
 
+  renderTrainerCode(data.trainer?.trainer_code);
   $("trainer-info").textContent = `Signed in as ${user.name || user.username} (${user.email})`;
   renderSummary();
   renderClients();
@@ -231,18 +232,106 @@ onSubmit(
   "Program assigned",
 );
 
+/* ---------- Client logins & trainer code ---------- */
+
+function credentialsText(login) {
+  return [
+    `Your login for ${window.location.host}:`,
+    `Website: ${window.location.origin}`,
+    `Email: ${login.email}`,
+    `Password: ${login.password}`,
+    "Please change your password after you sign in.",
+  ].join("\n");
+}
+
+async function copyText(text, message) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(message);
+  } catch {
+    window.prompt("Copy this:", text);
+  }
+}
+
+// Same rules as the server: 12 readable characters in three groups.
+function generatePassword() {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+  const values = crypto.getRandomValues(new Uint32Array(12));
+  const chars = [...values].map((value) => alphabet[value % alphabet.length]);
+  return [0, 4, 8].map((start) => chars.slice(start, start + 4).join("")).join("-");
+}
+
+$("generate-password-btn").addEventListener("click", () => {
+  $("create-client-form").password.value = generatePassword();
+});
+
 onSubmit(
   $("create-client-form"),
   async (payload, form) => {
-    await apiRequest("/trainer/clients", {
+    const { data } = await apiRequest("/trainer/clients", {
       method: "POST",
       body: JSON.stringify(payload),
     });
     form.reset();
+
+    // Shown once: the password isn't stored in readable form anywhere.
+    const box = $("client-credentials");
+    box.innerHTML = `
+      <div class="section-header" style="margin-bottom: 6px">
+        <strong>Login for ${escapeHtml(data.client.name)}</strong>
+        <button type="button" class="btn-link" data-dismiss-credentials>Done</button>
+      </div>
+      <p class="muted small">Send these to your client now. The password won't be shown again.</p>
+      <dl>
+        <dt>Email</dt><dd>${escapeHtml(data.login.email)}</dd>
+        <dt>Username</dt><dd>@${escapeHtml(data.client.username)}</dd>
+        <dt>Password</dt><dd><code>${escapeHtml(data.login.password)}</code>${data.login.generated ? ' <span class="muted small">(generated)</span>' : ""}</dd>
+      </dl>
+      <button type="button" class="btn-secondary" data-copy-credentials>Copy login details</button>`;
+    box.dataset.text = credentialsText(data.login);
+    box.hidden = false;
     await loadDashboard();
   },
-  "Client created",
+  "Client login created",
 );
+
+$("client-credentials").addEventListener("click", (event) => {
+  const box = $("client-credentials");
+  if (event.target.closest("[data-copy-credentials]")) {
+    copyText(box.dataset.text, "Login details copied");
+  } else if (event.target.closest("[data-dismiss-credentials]")) {
+    box.hidden = true;
+    box.innerHTML = "";
+    delete box.dataset.text;
+  }
+});
+
+let trainerCode = null;
+
+function renderTrainerCode(code) {
+  trainerCode = code;
+  $("trainer-code").textContent = code || "–";
+}
+
+document.querySelector(".code-card").addEventListener("click", async (event) => {
+  const action = event.target.closest("[data-code-action]")?.dataset.codeAction;
+  if (!action || !trainerCode) return;
+
+  if (action === "copy-code") {
+    copyText(trainerCode, "Trainer code copied");
+  } else if (action === "copy-link") {
+    copyText(`${window.location.origin}/?code=${encodeURIComponent(trainerCode)}`, "Invite link copied");
+  } else if (action === "regenerate") {
+    if (!window.confirm("Create a new trainer code? Your current code and invite links will stop working. Existing clients stay linked to you.")) return;
+    try {
+      const result = await apiRequest("/trainer/code", { method: "POST" });
+      renderTrainerCode(result.data.trainer_code);
+      showToast(result.message);
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+});
 
 /* ---------- Program builder ---------- */
 

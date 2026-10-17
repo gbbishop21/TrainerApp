@@ -25,6 +25,18 @@
             </div>
           </div>
           <ul id="trainer-summary"></ul>
+          <div class="code-card">
+            <div>
+              <span class="muted small">Your trainer code</span>
+              <strong id="trainer-code" class="code-value">–</strong>
+              <span class="muted small">Clients enter this when they sign up, or from their dashboard.</span>
+            </div>
+            <div class="code-actions">
+              <button type="button" class="btn-secondary" data-code-action="copy-code">Copy code</button>
+              <button type="button" class="btn-secondary" data-code-action="copy-link">Copy invite link</button>
+              <button type="button" class="btn-link" data-code-action="regenerate">New code</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -65,13 +77,21 @@
           </section>
 
           <section class="card">
-            <h2>Create client</h2>
+            <h2>Create a client login</h2>
+            <p class="muted small" style="margin-top: 4px">Set up an account for a client and send them the login details. They'll be linked to you automatically.</p>
             <form id="create-client-form" class="stack-form">
-              <label>Name<input name="name" required /></label>
-              <label>Email<input type="email" name="email" required /></label>
-              <label>Password<input type="password" name="password" required /></label>
-              <button type="submit">Create client</button>
+              <label>Name<input name="name" maxlength="100" required /></label>
+              <label>Email<input type="email" name="email" maxlength="255" required /></label>
+              <label><span>Username <span class="muted">(optional)</span></span><input name="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" title="3–30 characters: letters, numbers, dots, dashes, or underscores" placeholder="Created from their email if left blank" /></label>
+              <label><span>Password <span class="muted">(optional)</span></span>
+                <span class="password-row">
+                  <input type="text" name="password" minlength="8" autocomplete="new-password" placeholder="Leave blank to generate one" />
+                  <button type="button" class="btn-secondary" id="generate-password-btn">Generate</button>
+                </span>
+              </label>
+              <button type="submit">Create client login</button>
             </form>
+            <div id="client-credentials" class="credentials-card" hidden></div>
           </section>
         </section>
       </section>

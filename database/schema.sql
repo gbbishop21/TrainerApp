@@ -12,6 +12,7 @@ CREATE TABLE users (
   password VARCHAR(255) NOT NULL,
   role ENUM('trainer', 'client', 'admin') NOT NULL,
   trainer_id BIGINT UNSIGNED NULL,
+  trainer_code VARCHAR(12) NULL,
   is_admin TINYINT(1) NOT NULL DEFAULT 0,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   weight_unit ENUM('kg', 'lb') NOT NULL DEFAULT 'kg',
@@ -20,6 +21,7 @@ CREATE TABLE users (
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_username (username),
   UNIQUE KEY uq_users_email (email),
+  UNIQUE KEY uq_users_trainer_code (trainer_code),
   KEY idx_users_role (role),
   KEY idx_users_trainer_id (trainer_id),
   CONSTRAINT fk_users_trainer

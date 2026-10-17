@@ -25,9 +25,26 @@
         </div>
         <div id="player-stats" class="player-stats"></div>
         <div class="player-actions">
+          <div id="coach-line" class="coach-line"></div>
           <span id="unit-toggle"></span>
           <button id="sign-out-btn" type="button" class="btn-secondary">Sign out</button>
         </div>
+      </section>
+
+      <!-- Join / change trainer -->
+      <section id="trainer-join" class="card join-card" hidden>
+        <div class="section-header">
+          <div>
+            <h2 id="join-title">Join your trainer</h2>
+            <p id="join-sub" class="muted small" style="margin: 4px 0 0">Enter the 6-character code your trainer gave you.</p>
+          </div>
+          <button type="button" id="join-cancel" class="btn-secondary" hidden>Cancel</button>
+        </div>
+        <form id="join-form" class="join-form">
+          <input name="trainer_code" id="join-code" placeholder="e.g. ABC-123" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" required aria-describedby="join-result" />
+          <button type="submit" id="join-submit" disabled>Join</button>
+        </form>
+        <p id="join-result" class="muted small" aria-live="polite"></p>
       </section>
 
       <!-- Step 1: program -->

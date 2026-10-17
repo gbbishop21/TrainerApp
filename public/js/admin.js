@@ -418,7 +418,7 @@ async function viewUser(id) {
     ["Joined", formatDate(detail.created_at)],
   ];
   if (detail.role === "client") facts.push(["Trainer", data.trainer ? userName(data.trainer) : "Unassigned"]);
-  if (detail.role === "trainer") facts.push(["Clients", String(data.clients.length)], ["Programs", String(data.programs.length)]);
+  if (detail.role === "trainer") facts.push(["Trainer code", detail.trainer_code || "–"], ["Clients", String(data.clients.length)], ["Programs", String(data.programs.length)]);
 
   let sections = "";
   if (detail.role === "client") {

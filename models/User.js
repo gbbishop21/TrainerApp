@@ -1,7 +1,12 @@
 const { query } = require("../config/database");
+const {
+  generateTrainerCode,
+  normalizeTrainerCode,
+} = require("../utils/trainerCode");
 
-const memoryUsers = [];
-let nextId = 1;
+// Database errors are deliberately not caught here. An unreachable database
+// must surface as an error (and in the logs), never as "user not found",
+// which made login report "Invalid credentials" when the DB was down.
 
 function normalizeUsername(username) {
   return String(username || "")
@@ -21,21 +26,13 @@ function buildFallbackUsername(email, id) {
     .replace(/-+/g, "-")
     .replace(/^[.-]+|[.-]+$/g, "");
 
-  return localPart || `user-${id || nextId}`;
+  return localPart || `user-${id || Date.now()}`;
 }
 
-function toUserRecord(user) {
-  return {
-    id: user.id,
-    username: user.username,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    trainer_id: user.trainer_id ?? null,
-    is_admin: Boolean(user.is_admin),
-    is_active: user.is_active !== undefined ? Boolean(user.is_active) : true,
-    password: user.password,
-  };
+function duplicateError(message) {
+  const error = new Error(message);
+  error.code = "ER_DUP_ENTRY";
+  return error;
 }
 
 async function createUser({
@@ -51,19 +48,13 @@ async function createUser({
   const normalizedEmail = String(email).trim().toLowerCase();
   let normalizedUsername = normalizeUsername(username) || buildFallbackUsername(normalizedEmail);
 
-  const existingUser = await findByEmail(normalizedEmail);
-  if (existingUser) {
-    const error = new Error("User already exists");
-    error.code = "ER_DUP_ENTRY";
-    throw error;
+  if (await findByEmail(normalizedEmail)) {
+    throw duplicateError("User already exists");
   }
 
-  const existingUsername = await findByUsername(normalizedUsername);
-  if (existingUsername) {
+  if (await findByUsername(normalizedUsername)) {
     if (normalizeUsername(username)) {
-      const error = new Error("Username already exists");
-      error.code = "ER_DUP_ENTRY";
-      throw error;
+      throw duplicateError("Username already exists");
     }
 
     let suffix = 2;
@@ -73,8 +64,9 @@ async function createUser({
     normalizedUsername = `${normalizedUsername}-${suffix}`;
   }
 
+  let result;
   try {
-    const [result] = await query(
+    [result] = await query(
       "INSERT INTO users (username, name, email, password, role, trainer_id, is_admin, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       [
         normalizedUsername,
@@ -87,42 +79,35 @@ async function createUser({
         isActive ? 1 : 0,
       ],
     );
-
-    return {
-      id: result.insertId,
-      username: normalizedUsername,
-      name,
-      email: normalizedEmail,
-      role,
-      trainer_id: trainerId,
-      is_admin: Boolean(isAdmin),
-      is_active: Boolean(isActive),
-    };
   } catch (error) {
-    if (
-      error?.code === "ER_DUP_ENTRY" ||
-      /duplicate|unique/i.test(error.message || "")
-    ) {
-      const duplicateError = new Error("User already exists");
-      duplicateError.code = "ER_DUP_ENTRY";
-      throw duplicateError;
+    if (error?.code === "ER_DUP_ENTRY") {
+      throw duplicateError("User already exists");
     }
-
     console.error("User.createUser database insert failed:", error.message);
     throw error;
   }
+
+  const trainerCode = role === "trainer" ? await assignTrainerCode(result.insertId) : null;
+
+  return {
+    id: result.insertId,
+    username: normalizedUsername,
+    name,
+    email: normalizedEmail,
+    role,
+    trainer_id: trainerId,
+    trainer_code: trainerCode,
+    is_admin: Boolean(isAdmin),
+    is_active: Boolean(isActive),
+  };
 }
 
 async function findByEmail(email) {
   const normalizedEmail = String(email).trim().toLowerCase();
-  try {
-    const [rows] = await query("SELECT * FROM users WHERE email = ? LIMIT 1", [
-      normalizedEmail,
-    ]);
-    return rows[0] || null;
-  } catch (error) {
-    return memoryUsers.find((user) => user.email === normalizedEmail) || null;
-  }
+  const [rows] = await query("SELECT * FROM users WHERE email = ? LIMIT 1", [
+    normalizedEmail,
+  ]);
+  return rows[0] || null;
 }
 
 async function findByUsername(username) {
@@ -130,67 +115,72 @@ async function findByUsername(username) {
   if (!normalizedUsername) {
     return null;
   }
-
-  try {
-    const [rows] = await query(
-      "SELECT * FROM users WHERE username = ? LIMIT 1",
-      [normalizedUsername],
-    );
-    return rows[0] || null;
-  } catch (error) {
-    return memoryUsers.find((user) => user.username === normalizedUsername) || null;
-  }
+  const [rows] = await query("SELECT * FROM users WHERE username = ? LIMIT 1", [
+    normalizedUsername,
+  ]);
+  return rows[0] || null;
 }
 
 async function findById(id) {
-  const normalizedId = Number(id);
-
-  try {
-    const [rows] = await query("SELECT * FROM users WHERE id = ? LIMIT 1", [
-      normalizedId,
-    ]);
-    return rows[0] || null;
-  } catch (error) {
-    const user = memoryUsers.find((item) => item.id === normalizedId);
-    return user ? toUserRecord(user) : null;
-  }
+  const [rows] = await query("SELECT * FROM users WHERE id = ? LIMIT 1", [
+    Number(id),
+  ]);
+  return rows[0] || null;
 }
 
-async function listUsers({
-  search = "",
-  role = null,
-  limit = 20,
-  offset = 0,
-} = {}) {
-  try {
-    const searchPattern = `%${search}%`;
-    let sql =
-      "SELECT id, username, name, email, role, trainer_id, is_admin, is_active, created_at, updated_at FROM users WHERE (name LIKE ? OR email LIKE ? OR username LIKE ?)";
-    const params = [searchPattern, searchPattern, searchPattern];
+/* ---------- Trainer join codes ---------- */
 
-    if (role) {
-      sql += " AND role = ?";
-      params.push(role);
+// Gives a trainer a fresh code (replacing any existing one). Retries on the
+// rare collision with another trainer's code.
+async function assignTrainerCode(userId) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const code = generateTrainerCode();
+    try {
+      await query("UPDATE users SET trainer_code = ? WHERE id = ?", [code, userId]);
+      return code;
+    } catch (error) {
+      if (error?.code !== "ER_DUP_ENTRY") throw error;
     }
-
-    sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?";
-    params.push(Number(limit), Number(offset));
-
-    const [rows] = await query(sql, params);
-    return rows;
-  } catch (error) {
-    return memoryUsers
-      .filter((user) => {
-        const matchesSearch =
-          !search ||
-          user.name.includes(search) ||
-          user.email.includes(search) ||
-          String(user.username || "").includes(search);
-        const matchesRole = !role || user.role === role;
-        return matchesSearch && matchesRole;
-      })
-      .slice(Number(offset), Number(offset) + Number(limit));
   }
+  throw new Error("Could not generate a unique trainer code");
+}
+
+// Makes sure a trainer has a code, keeping the existing one if present.
+async function ensureTrainerCode(userId) {
+  const user = await findById(userId);
+  if (!user || user.role !== "trainer") return null;
+  return user.trainer_code || assignTrainerCode(user.id);
+}
+
+// Active trainer for a join code, or null. Accepts "abc-123" style input.
+async function findTrainerByCode(code) {
+  const normalized = normalizeTrainerCode(code);
+  if (!normalized) return null;
+  const [rows] = await query(
+    "SELECT * FROM users WHERE trainer_code = ? AND role = 'trainer' AND is_active = 1 LIMIT 1",
+    [normalized],
+  );
+  return rows[0] || null;
+}
+
+/* ---------- Listing & updates ---------- */
+
+async function listUsers({ search = "", role = null, limit = 20, offset = 0 } = {}) {
+  const searchPattern = `%${search}%`;
+  let sql =
+    "SELECT id, username, name, email, role, trainer_id, is_admin, is_active, created_at, updated_at FROM users WHERE (name LIKE ? OR email LIKE ? OR username LIKE ?)";
+  const params = [searchPattern, searchPattern, searchPattern];
+
+  if (role) {
+    sql += " AND role = ?";
+    params.push(role);
+  }
+
+  sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?";
+  params.push(Number(limit), Number(offset));
+
+  const [rows] = await query(sql, params);
+  return rows;
 }
 
 // Admin directory: every user with their trainer and activity counts.
@@ -204,7 +194,7 @@ async function listUsersWithStats({ search = "", role = null } = {}) {
   }
 
   const [rows] = await query(
-    `SELECT u.id, u.username, u.name, u.email, u.role, u.trainer_id, u.is_active, u.created_at,
+    `SELECT u.id, u.username, u.name, u.email, u.role, u.trainer_id, u.trainer_code, u.is_active, u.created_at,
             t.name AS trainer_name,
             (SELECT COUNT(*) FROM users c WHERE c.trainer_id = u.id AND c.role = 'client') AS client_count,
             (SELECT COUNT(*) FROM workout_sessions ws WHERE ws.client_id = u.id) AS session_count,
@@ -219,75 +209,50 @@ async function listUsersWithStats({ search = "", role = null } = {}) {
 }
 
 async function updateUserById(userId, updates) {
-  try {
-    const fields = [];
-    const values = [];
+  const fields = [];
+  const values = [];
 
-    if (updates.name) {
-      fields.push("name = ?");
-      values.push(updates.name);
-    }
-    if (updates.username) {
-      const normalizedUsername = normalizeUsername(updates.username);
-      const usernameOwner = await findByUsername(normalizedUsername);
-      if (usernameOwner && Number(usernameOwner.id) !== Number(userId)) {
-        const error = new Error("Username already exists");
-        error.code = "ER_DUP_ENTRY";
-        throw error;
-      }
-
-      fields.push("username = ?");
-      values.push(normalizedUsername);
-    }
-    if (updates.email) {
-      fields.push("email = ?");
-      values.push(updates.email);
-    }
-    if (updates.role) {
-      fields.push("role = ?");
-      values.push(updates.role);
-    }
-    if (updates.trainer_id !== undefined) {
-      fields.push("trainer_id = ?");
-      values.push(updates.trainer_id);
-    }
-    if (updates.is_admin !== undefined) {
-      fields.push("is_admin = ?");
-      values.push(updates.is_admin ? 1 : 0);
-    }
-    if (updates.is_active !== undefined) {
-      fields.push("is_active = ?");
-      values.push(updates.is_active ? 1 : 0);
-    }
-
-    if (fields.length === 0) {
-      return false;
-    }
-
-    values.push(userId);
-    const [result] = await query(
-      `UPDATE users SET ${fields.join(", ")} WHERE id = ?`,
-      values,
-    );
-    return result.affectedRows > 0;
-  } catch (error) {
-    const user = memoryUsers.find((item) => item.id === Number(userId));
-    if (!user) {
-      return false;
-    }
-
-    if (updates.name) user.name = updates.name;
-    if (updates.username) user.username = normalizeUsername(updates.username);
-    if (updates.email) user.email = String(updates.email).trim().toLowerCase();
-    if (updates.role) user.role = updates.role;
-    if (updates.trainer_id !== undefined) user.trainer_id = updates.trainer_id;
-    if (updates.is_admin !== undefined)
-      user.is_admin = Boolean(updates.is_admin);
-    if (updates.is_active !== undefined)
-      user.is_active = Boolean(updates.is_active);
-
-    return true;
+  if (updates.name) {
+    fields.push("name = ?");
+    values.push(updates.name);
   }
+  if (updates.username) {
+    const normalizedUsername = normalizeUsername(updates.username);
+    const usernameOwner = await findByUsername(normalizedUsername);
+    if (usernameOwner && Number(usernameOwner.id) !== Number(userId)) {
+      throw duplicateError("Username already exists");
+    }
+    fields.push("username = ?");
+    values.push(normalizedUsername);
+  }
+  if (updates.email) {
+    fields.push("email = ?");
+    values.push(updates.email);
+  }
+  if (updates.role) {
+    fields.push("role = ?");
+    values.push(updates.role);
+  }
+  if (updates.trainer_id !== undefined) {
+    fields.push("trainer_id = ?");
+    values.push(updates.trainer_id);
+  }
+  if (updates.is_admin !== undefined) {
+    fields.push("is_admin = ?");
+    values.push(updates.is_admin ? 1 : 0);
+  }
+  if (updates.is_active !== undefined) {
+    fields.push("is_active = ?");
+    values.push(updates.is_active ? 1 : 0);
+  }
+
+  if (fields.length === 0) {
+    return false;
+  }
+
+  values.push(userId);
+  const [result] = await query(`UPDATE users SET ${fields.join(", ")} WHERE id = ?`, values);
+  return result.affectedRows > 0;
 }
 
 async function updateWeightUnit(userId, weightUnit) {
@@ -299,37 +264,16 @@ async function updateWeightUnit(userId, weightUnit) {
 }
 
 async function updatePasswordById(userId, passwordHash) {
-  try {
-    const [result] = await query("UPDATE users SET password = ? WHERE id = ?", [
-      passwordHash,
-      userId,
-    ]);
-    return result.affectedRows > 0;
-  } catch (error) {
-    const user = memoryUsers.find((item) => item.id === Number(userId));
-    if (!user) {
-      return false;
-    }
-    user.password = passwordHash;
-    return true;
-  }
+  const [result] = await query("UPDATE users SET password = ? WHERE id = ?", [
+    passwordHash,
+    userId,
+  ]);
+  return result.affectedRows > 0;
 }
 
 async function deleteUserById(userId) {
-  const normalizedId = Number(userId);
-
-  try {
-    const [result] = await query("DELETE FROM users WHERE id = ?", [normalizedId]);
-    return result.affectedRows > 0;
-  } catch (error) {
-    const index = memoryUsers.findIndex((item) => item.id === normalizedId);
-    if (index === -1) {
-      return false;
-    }
-
-    memoryUsers.splice(index, 1);
-    return true;
-  }
+  const [result] = await query("DELETE FROM users WHERE id = ?", [Number(userId)]);
+  return result.affectedRows > 0;
 }
 
 module.exports = {
@@ -337,6 +281,9 @@ module.exports = {
   findByEmail,
   findByUsername,
   findById,
+  assignTrainerCode,
+  ensureTrainerCode,
+  findTrainerByCode,
   listUsers,
   listUsersWithStats,
   updateUserById,

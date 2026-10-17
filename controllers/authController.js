@@ -1,6 +1,13 @@
 const { hashPassword, comparePassword } = require("../utils/password");
 const { signToken } = require("../utils/jwt");
 const User = require("../models/User");
+const { formatTrainerCode } = require("../utils/trainerCode");
+const {
+  checkName,
+  checkEmail,
+  checkPassword,
+  checkUsername,
+} = require("../utils/validation");
 
 function getEffectiveRole(user) {
   return user?.role === "admin" || Boolean(user?.is_admin)
@@ -8,68 +15,105 @@ function getEffectiveRole(user) {
     : user?.role || "client";
 }
 
+function badRequest(res, status, message) {
+  return res.status(status).json({ success: false, message });
+}
+
+// Public: what a client sees when they type a trainer code at sign-up.
+async function lookupTrainerCode(req, res, next) {
+  try {
+    const trainer = await User.findTrainerByCode(req.params.code);
+    if (!trainer) {
+      return badRequest(res, 404, "No trainer found with that code");
+    }
+    return res.json({
+      success: true,
+      data: {
+        trainer: {
+          name: trainer.name,
+          username: trainer.username,
+          code: formatTrainerCode(trainer.trainer_code),
+        },
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function register(req, res, next) {
   try {
-    const {
-      name,
-      email,
-      password,
-      role = "client",
-      username,
-      trainer_username,
-    } = req.body;
+    // Coerce everything to strings so unexpected JSON types can't reach
+    // bcrypt or the database (both throw 500s on them).
+    const name = String(req.body.name ?? "").trim();
+    const email = String(req.body.email ?? "").trim().toLowerCase();
+    const password = String(req.body.password ?? "");
+    const role = String(req.body.role ?? "client");
+    const username = String(req.body.username ?? "").trim();
+    const trainerCode = String(req.body.trainer_code ?? "").trim();
+    // Older clients joined by trainer username; still accepted.
+    const trainerUsername = String(req.body.trainer_username ?? "").trim().replace(/^@/, "");
 
     if (!name || !email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: "Name, email, and password are required",
-      });
+      return badRequest(res, 400, "Name, email, and password are required");
     }
 
     if (!["client", "trainer"].includes(role)) {
-      return res.status(400).json({
-        success: false,
-        message: "Registration is only available for clients and trainers",
-      });
+      return badRequest(res, 400, "Registration is only available for clients and trainers");
     }
 
-    if (role === "trainer" && !String(username || "").trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Username is required for trainer accounts",
-      });
+    const fieldError = checkName(name) || checkEmail(email);
+    if (fieldError) {
+      return badRequest(res, 400, fieldError);
+    }
+
+    if (role === "trainer") {
+      if (!username) {
+        return badRequest(res, 400, "Username is required for trainer accounts");
+      }
+      // Saved exactly as typed (no silent rewriting) so it matches what the trainer chose.
+      const usernameError = checkUsername(username);
+      if (usernameError) {
+        return badRequest(res, 400, usernameError);
+      }
+    }
+
+    if (role === "client" && !trainerCode && !trainerUsername) {
+      return badRequest(res, 400, "Enter your trainer's code to join them");
+    }
+
+    const passwordError = checkPassword(password);
+    if (passwordError) {
+      return badRequest(res, 400, passwordError);
     }
 
     const existingUser = await User.findByEmail(email);
     if (existingUser) {
-      return res
-        .status(409)
-        .json({ success: false, message: "User already exists" });
+      return badRequest(res, 409, "An account with this email already exists");
+    }
+
+    if (role === "trainer" && (await User.findByUsername(username))) {
+      return badRequest(res, 409, "That username is taken. Try another one");
     }
 
     let trainerId = null;
     if (role === "client") {
-      if (!String(trainer_username || "").trim()) {
-        return res.status(400).json({
-          success: false,
-          message: "Trainer username is required for client registration",
-        });
+      const trainer = trainerCode
+        ? await User.findTrainerByCode(trainerCode)
+        : await User.findByUsername(trainerUsername);
+      if (!trainer || trainer.role !== "trainer" || trainer.is_active === 0 || trainer.is_active === false) {
+        return badRequest(
+          res,
+          404,
+          trainerCode ? "No trainer found with that code. Check it with your trainer" : "No trainer found with that username",
+        );
       }
-
-      const trainer = await User.findByUsername(trainer_username);
-      if (!trainer || trainer.role !== "trainer") {
-        return res.status(404).json({
-          success: false,
-          message: "Trainer username not found",
-        });
-      }
-
       trainerId = trainer.id;
     }
 
     const newUser = await User.createUser({
       name,
-      username,
+      username: role === "trainer" ? username : "",
       email,
       password: hashPassword(password),
       role,
@@ -92,11 +136,15 @@ async function register(req, res, next) {
           is_admin: effectiveRole === "admin",
           is_active:
             newUser.is_active !== undefined ? Boolean(newUser.is_active) : true,
+          trainer_code: formatTrainerCode(newUser.trainer_code),
         },
         token,
       },
     });
   } catch (error) {
+    if (error?.code === "ER_DUP_ENTRY") {
+      return badRequest(res, 409, "That email or username is already in use");
+    }
     next(error);
   }
 }
@@ -182,6 +230,7 @@ async function updatePreferences(req, res, next) {
 }
 
 module.exports = {
+  lookupTrainerCode,
   register,
   login,
   updatePreferences,
