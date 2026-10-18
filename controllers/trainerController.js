@@ -91,6 +91,7 @@ async function createClient(req, res, next) {
       username,
       password: hashPassword(password),
       trainerId: req.user.id,
+      mustChangePassword: true,
     });
 
     return res.status(201).json({

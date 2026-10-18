@@ -776,6 +776,7 @@ async function loadDashboard() {
 
   renderPlayer();
   renderTrainerLink();
+  maybePromptPasswordChange(data.client);
   renderPrograms();
   renderWorkouts();
   renderBoard();
@@ -784,7 +785,127 @@ async function loadDashboard() {
   renderProgress();
 }
 
-$("sign-out-btn").addEventListener("click", signOut);
+/* ---------- Account (username & password) ---------- */
+
+const accountDialog = $("account-dialog");
+// Remembers a "Skip for now" until the browser tab closes, so the prompt
+// returns on the next sign-in but doesn't nag within this one.
+const skipKey = `trainerapp:skip-password:${user.id}`;
+
+function openAccount({ firstLogin = false } = {}) {
+  $("current-username").textContent = `@${user.username || ""}`;
+  $("username-form").hidden = firstLogin;
+  $("skip-password").hidden = !firstLogin;
+  $("account-title").textContent = firstLogin ? "Welcome! Set your own password" : "Your account";
+  $("account-sub").textContent = firstLogin
+    ? "Your password was set for you by your trainer or an admin. Choose your own so only you know it."
+    : "Change your username or password.";
+  $("password-heading").textContent = firstLogin ? "Choose a new password" : "Password";
+  $("password-form").reset();
+  $("username-form").reset();
+  accountDialog.showModal();
+  (firstLogin ? $("password-form").current_password : $("username-form").username).focus();
+}
+
+function closeAccount() {
+  accountDialog.close();
+}
+
+$("account-btn").addEventListener("click", () => openAccount());
+
+accountDialog.addEventListener("click", (event) => {
+  if (event.target === accountDialog) {
+    closeAccount();
+    return;
+  }
+  const action = event.target.closest("[data-account]")?.dataset.account;
+  if (action === "close") closeAccount();
+  if (action === "skip") {
+    try {
+      sessionStorage.setItem(skipKey, "1");
+    } catch {
+      // Private mode: the prompt may show again on reload, which is fine.
+    }
+    closeAccount();
+  }
+});
+
+$("username-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    const result = await apiRequest("/auth/username", {
+      method: "PUT",
+      body: JSON.stringify({ username: form.username.value.trim() }),
+    });
+    user.username = result.data.username;
+    const stored = JSON.parse(localStorage.getItem("user") || "{}");
+    localStorage.setItem("user", JSON.stringify({ ...stored, username: user.username }));
+    $("current-username").textContent = `@${user.username}`;
+    form.reset();
+    showToast(`Username changed to @${user.username}`);
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("password-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  if (form.new_password.value !== form.confirm_password.value) {
+    showToast("The new passwords don't match", true);
+    form.confirm_password.focus();
+    return;
+  }
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await apiRequest("/auth/password", {
+      method: "PUT",
+      body: JSON.stringify({
+        current_password: form.current_password.value,
+        new_password: form.new_password.value,
+      }),
+    });
+    form.reset();
+    closeAccount();
+    try {
+      sessionStorage.removeItem(skipKey);
+    } catch {
+      // ignore
+    }
+    showToast("Password updated 🔒");
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+function maybePromptPasswordChange(client) {
+  let skipped = false;
+  try {
+    skipped = sessionStorage.getItem(skipKey) === "1";
+  } catch {
+    // ignore
+  }
+  if (client?.must_change_password && !skipped && !accountDialog.open) {
+    openAccount({ firstLogin: true });
+  }
+}
+
+$("sign-out-btn").addEventListener("click", () => {
+  try {
+    sessionStorage.removeItem(skipKey);
+  } catch {
+    // ignore
+  }
+  signOut();
+});
 renderUnitLabels();
 renderModeToggle();
 loadDashboard().catch((error) => showToast(error.message, true));

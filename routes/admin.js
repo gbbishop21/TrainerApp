@@ -170,6 +170,7 @@ router.post(
       trainerId: trainer.trainerId,
       isAdmin: role === "admin",
       isActive: req.body.is_active !== false,
+      mustChangePassword: role === "client",
     });
 
     res.status(201).json({ success: true, message: "User created", data: { user: publicUser(created) } });
@@ -280,7 +281,11 @@ router.put(
       return fail(res, 400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
     }
 
-    const changed = await User.updatePasswordById(req.params.id, hashPassword(password));
+    const target = await User.findById(req.params.id);
+    // A client whose password an admin set is offered to choose their own.
+    const changed = await User.updatePasswordById(req.params.id, hashPassword(password), {
+      mustChange: target?.role === "client",
+    });
     if (!changed) {
       return fail(res, 404, "User not found");
     }

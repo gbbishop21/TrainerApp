@@ -914,3 +914,32 @@ details[open] > summary::before {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+
+/* Account dialog */
+
+.account-dialog .dialog-body {
+  gap: 18px;
+}
+
+.account-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.account-section h3 {
+  margin: 0;
+}
+
+.account-section button[type="submit"] {
+  margin-top: 0;
+}
+
+.account-dialog .field-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.account-dialog .dialog-actions button[type="submit"] {
+  margin-left: auto;
+}

@@ -1,12 +1,13 @@
 const { query } = require("../config/database");
 const User = require("./User");
 
-async function createClient({ name, email, username = "", password, trainerId }) {
+async function createClient({ name, email, username = "", password, trainerId, mustChangePassword = false }) {
   return User.createUser({
     name,
     email,
     username,
     password,
+    mustChangePassword,
     role: "client",
     trainerId,
   });

@@ -44,6 +44,7 @@ async function createUser({
   trainerId = null,
   isAdmin = false,
   isActive = true,
+  mustChangePassword = false,
 }) {
   const normalizedEmail = String(email).trim().toLowerCase();
   let normalizedUsername = normalizeUsername(username) || buildFallbackUsername(normalizedEmail);
@@ -67,7 +68,7 @@ async function createUser({
   let result;
   try {
     [result] = await query(
-      "INSERT INTO users (username, name, email, password, role, trainer_id, is_admin, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO users (username, name, email, password, role, trainer_id, is_admin, is_active, must_change_password) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         normalizedUsername,
         name,
@@ -77,6 +78,7 @@ async function createUser({
         trainerId,
         isAdmin ? 1 : 0,
         isActive ? 1 : 0,
+        mustChangePassword ? 1 : 0,
       ],
     );
   } catch (error) {
@@ -263,11 +265,12 @@ async function updateWeightUnit(userId, weightUnit) {
   return result.affectedRows > 0;
 }
 
-async function updatePasswordById(userId, passwordHash) {
-  const [result] = await query("UPDATE users SET password = ? WHERE id = ?", [
-    passwordHash,
-    userId,
-  ]);
+// mustChange: true when someone other than the user picked this password.
+async function updatePasswordById(userId, passwordHash, { mustChange = false } = {}) {
+  const [result] = await query(
+    "UPDATE users SET password = ?, must_change_password = ? WHERE id = ?",
+    [passwordHash, mustChange ? 1 : 0, userId],
+  );
   return result.affectedRows > 0;
 }
 

@@ -200,6 +200,7 @@ async function login(req, res, next) {
           is_active:
             user.is_active !== undefined ? Boolean(user.is_active) : true,
           weight_unit: user.weight_unit || "kg",
+          must_change_password: Boolean(user.must_change_password),
         },
         token,
       },
@@ -229,7 +230,64 @@ async function updatePreferences(req, res, next) {
   }
 }
 
+async function changePassword(req, res, next) {
+  try {
+    const currentPassword = String(req.body.current_password ?? "");
+    const newPassword = String(req.body.new_password ?? "");
+
+    const user = await User.findById(req.user.id);
+    if (!currentPassword || !comparePassword(currentPassword, user.password)) {
+      return badRequest(res, 400, "Your current password is incorrect");
+    }
+    const passwordError = checkPassword(newPassword);
+    if (passwordError) {
+      return badRequest(res, 400, passwordError);
+    }
+    if (comparePassword(newPassword, user.password)) {
+      return badRequest(res, 400, "Choose a password different from your current one");
+    }
+
+    await User.updatePasswordById(user.id, hashPassword(newPassword));
+    return res.json({ success: true, message: "Password updated" });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function changeUsername(req, res, next) {
+  try {
+    const username = String(req.body.username ?? "").trim().replace(/^@/, "");
+    const usernameError = checkUsername(username);
+    if (usernameError) {
+      return badRequest(res, 400, usernameError);
+    }
+
+    const normalized = User.normalizeUsername(username);
+    if (normalized === req.user.username) {
+      return badRequest(res, 400, "That's already your username");
+    }
+    const owner = await User.findByUsername(normalized);
+    if (owner && Number(owner.id) !== Number(req.user.id)) {
+      return badRequest(res, 409, "That username is taken. Try another one");
+    }
+
+    await User.updateUserById(req.user.id, { username: normalized });
+    return res.json({
+      success: true,
+      message: "Username updated",
+      data: { username: normalized },
+    });
+  } catch (error) {
+    if (error?.code === "ER_DUP_ENTRY") {
+      return badRequest(res, 409, "That username is taken. Try another one");
+    }
+    next(error);
+  }
+}
+
 module.exports = {
+  changePassword,
+  changeUsername,
   lookupTrainerCode,
   register,
   login,

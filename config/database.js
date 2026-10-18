@@ -403,6 +403,13 @@ async function ensureSchema() {
 
 async function ensureTrainerCodes() {
   const connection = await connect();
+  // Set when someone else chose the password (trainer-created client, admin
+  // reset); the client is offered to replace it when they next sign in.
+  if (!(await columnExists(connection, "users", "must_change_password"))) {
+    await connection.query(
+      "ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active",
+    );
+  }
   if (!(await columnExists(connection, "users", "trainer_code"))) {
     await connection.query(
       "ALTER TABLE users ADD COLUMN trainer_code VARCHAR(12) NULL AFTER trainer_id, ADD UNIQUE KEY uq_users_trainer_code (trainer_code)",

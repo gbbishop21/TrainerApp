@@ -1,6 +1,8 @@
 const express = require("express");
 const { authenticate } = require("../middleware/auth");
 const {
+  changePassword,
+  changeUsername,
   lookupTrainerCode,
   register,
   login,
@@ -25,5 +27,7 @@ router.get(["/login", "/register"], (req, res) => {
   });
 });
 router.put("/preferences", authenticate, updatePreferences);
+router.put("/password", authenticate, changePassword);
+router.put("/username", authenticate, changeUsername);
 
 module.exports = router;

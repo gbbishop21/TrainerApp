@@ -45,6 +45,7 @@ async function dashboard(req, res, next) {
           email: req.user.email,
           role: req.user.role,
           weight_unit: req.user.weight_unit || "kg",
+          must_change_password: Boolean(req.user.must_change_password),
         },
         trainer: await currentTrainer(req.user.trainer_id),
         assignments: detailedAssignments,
