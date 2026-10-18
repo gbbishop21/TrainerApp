@@ -81,6 +81,7 @@ async function updateProgramExercise(itemId, workoutProgramId, updates) {
   const values = [];
 
   for (const column of [
+    "exercise_id",
     "sets",
     "reps",
     "target_weight_kg",
@@ -105,6 +106,39 @@ async function updateProgramExercise(itemId, workoutProgramId, updates) {
   return result.affectedRows > 0;
 }
 
+async function reorderExercises(workoutProgramId, workoutId, itemIds) {
+  const [rows] = await query(
+    "SELECT id, workout_id, order_index FROM workout_program_exercises WHERE workout_program_id = ? ORDER BY order_index ASC, id ASC",
+    [workoutProgramId],
+  );
+  const workoutRows = rows.filter((row) => Number(row.workout_id) === Number(workoutId));
+  const requestedIds = itemIds.map(Number);
+  if (
+    requestedIds.length !== workoutRows.length ||
+    new Set(requestedIds).size !== requestedIds.length ||
+    requestedIds.some((id) => !workoutRows.some((row) => Number(row.id) === id))
+  ) {
+    return false;
+  }
+
+  const reordered = new Map(
+    requestedIds.map((id, index) => [id, workoutRows[index].order_index]),
+  );
+  const maxOrder = rows.reduce((max, row) => Math.max(max, Number(row.order_index)), 0);
+  await query(
+    "UPDATE workout_program_exercises SET order_index = order_index + ? WHERE workout_program_id = ?",
+    [maxOrder + rows.length + 1, workoutProgramId],
+  );
+  for (const row of rows) {
+    const orderIndex = reordered.get(Number(row.id)) ?? row.order_index;
+    await query(
+      "UPDATE workout_program_exercises SET order_index = ? WHERE id = ? AND workout_program_id = ?",
+      [orderIndex, row.id, workoutProgramId],
+    );
+  }
+  return true;
+}
+
 async function removeProgramExercise(itemId, workoutProgramId) {
   const [result] = await query(
     "DELETE FROM workout_program_exercises WHERE id = ? AND workout_program_id = ?",
@@ -118,5 +152,6 @@ module.exports = {
   listExercisesForProgram,
   listExercisesForWorkout,
   updateProgramExercise,
+  reorderExercises,
   removeProgramExercise,
 };

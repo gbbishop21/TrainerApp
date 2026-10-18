@@ -17,6 +17,7 @@ const state = {
   previewProgramId: null,
   previewWorkouts: [],
   sessions: [],
+  collapsedWorkouts: new Set(),
 };
 
 function userLabel(item) {
@@ -102,6 +103,13 @@ function renderClients() {
   const current = activitySelect.value;
   activitySelect.innerHTML = `<option value="">All clients</option>${options}`;
   activitySelect.value = current;
+
+  const programFilter = $("program-client-filter");
+  const selectedFilter = programFilter.value;
+  programFilter.innerHTML = `<option value="">All clients</option>${options}`;
+  programFilter.value = state.clients.some((client) => String(client.id) === selectedFilter)
+    ? selectedFilter
+    : "";
 }
 
 function renderAssignments() {
@@ -150,34 +158,99 @@ function programBadge(program) {
 }
 
 function renderMyPrograms() {
-  const cards = state.programs
+  const clientId = $("program-client-filter").value;
+  const visiblePrograms = clientId
+    ? state.programs.filter((program) =>
+        state.assignments.some(
+          (assignment) =>
+            String(assignment.client_id) === clientId &&
+            Number(assignment.workout_program_id) === Number(program.id),
+        ),
+      )
+    : state.programs;
+  const cards = visiblePrograms
     .map(
       (program) => `
-        <button type="button" class="program-card ${program.id === state.selectedProgramId ? "active" : ""}" data-select-program="${program.id}">
-          <div class="program-card-head">
-            <strong>${escapeHtml(program.title)}</strong>
-            ${programBadge(program)}
+        <div class="program-card-wrap">
+          <div class="program-card ${program.id === state.selectedProgramId ? "active" : ""}" data-select-program="${program.id}" role="button" tabindex="0">
+            <div class="program-card-head">
+              <strong>${escapeHtml(program.title)}</strong>
+              ${programBadge(program)}
+            </div>
+            ${program.description ? `<span class="muted small clamp-2">${escapeHtml(program.description)}</span>` : ""}
+            <span class="muted small">${program.workout_count} workout(s) · ${program.exercise_count} exercise(s) · ${program.assignment_count} client(s)</span>
+            ${program.is_shared && program.copy_count ? `<span class="muted small">Copied by ${program.copy_count} trainer(s)</span>` : ""}
+            <button
+            type="button"
+            class="program-delete-btn"
+            data-delete-program="${program.id}"
+            title="Delete ${escapeHtml(program.title)}"
+            aria-label="Delete ${escapeHtml(program.title)}"
+            >🗑</button>
           </div>
-          ${program.description ? `<span class="muted small clamp-2">${escapeHtml(program.description)}</span>` : ""}
-          <span class="muted small">${program.workout_count} workout(s) · ${program.exercise_count} exercise(s) · ${program.assignment_count} client(s)</span>
-          ${program.is_shared && program.copy_count ? `<span class="muted small">Copied by ${program.copy_count} trainer(s)</span>` : ""}
-        </button>`,
+          <div class="header-actions">
+            <button type="button" class="btn-secondary" data-rename-program="${program.id}">Rename</button>
+            <button type="button" class="btn-secondary" data-duplicate-program="${program.id}">Duplicate</button>
+            <button type="button" class="btn-secondary" data-show-assign-dialog="${program.id}">Assign</button>
+          </div>
+        </div>`,
     )
     .join("");
 
-  $("my-programs").innerHTML = `${cards}
-    <button type="button" class="program-card program-card-new" data-new-program>
-      <strong>+ New program</strong>
-      <span class="muted small">Start from scratch</span>
-    </button>`;
+  $("my-programs").innerHTML = `${cards || `<p class="muted">${clientId ? "No programs are assigned to this client." : "No programs yet."}</p>`}
+    ${
+      clientId
+        ? ""
+        : `<button type="button" class="program-card program-card-new" data-new-program>
+            <strong>+ New program</strong>
+            <span class="muted small">Start from scratch</span>
+          </button>`
+    }`;
 }
 
+$("program-client-filter").addEventListener("change", async (event) => {
+  const clientId = event.target.value;
+  const visiblePrograms = clientId
+    ? state.programs.filter((program) =>
+        state.assignments.some(
+          (assignment) =>
+            String(assignment.client_id) === clientId &&
+            Number(assignment.workout_program_id) === Number(program.id),
+        ),
+      )
+    : state.programs;
+  if (!visiblePrograms.some((program) => program.id === state.selectedProgramId)) {
+    state.selectedProgramId = visiblePrograms[0]?.id ?? null;
+  }
+  renderMyPrograms();
+  await loadProgram();
+});
+
 $("my-programs").addEventListener("click", (event) => {
+  const deleteId = event.target.closest("[data-delete-program]")?.dataset.deleteProgram;
+  if (deleteId) {
+    deleteProgram(Number(deleteId));
+    return;
+  }
+  const assignId = event.target.closest("[data-show-assign-dialog]")?.dataset.showAssignDialog;
+  if (assignId) {
+    openAssignProgramDialog(Number(assignId));
+    return;
+  }
+  const renameId = event.target.closest("[data-rename-program]")?.dataset.renameProgram;
+  if (renameId) {
+    renameProgram(Number(renameId));
+    return;
+  }
+  const duplicateId = event.target.closest("[data-duplicate-program]")?.dataset.duplicateProgram;
+  if (duplicateId) {
+    duplicateOwnedProgram(Number(duplicateId));
+    return;
+  }
   const card = event.target.closest("[data-select-program], [data-new-program]");
   if (!card) return;
   if (card.dataset.newProgram !== undefined) {
-    $("create-program-form").scrollIntoView({ behavior: "smooth", block: "center" });
-    $("create-program-form").title.focus({ preventScroll: true });
+    createProgramFromDashboard();
     return;
   }
   state.selectedProgramId = Number(card.dataset.selectProgram);
@@ -186,6 +259,129 @@ $("my-programs").addEventListener("click", (event) => {
     .then(() => $("builder-card").scrollIntoView({ behavior: "smooth", block: "start" }))
     .catch((error) => showToast(error.message, true));
 });
+
+$("my-programs").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const card = event.target.closest("[data-select-program]");
+  if (!card || event.target.closest("[data-delete-program]")) return;
+  event.preventDefault();
+  card.click();
+});
+
+async function deleteProgram(programId) {
+  const program = state.programs.find((item) => item.id === programId);
+  if (!program) return;
+  if (!window.confirm(`Delete "${program.title}"? Its workouts, exercises, and client assignments will also be removed.`)) {
+    return;
+  }
+
+  try {
+    await apiRequest(`/workouts/programs/${programId}`, { method: "DELETE" });
+    if (state.selectedProgramId === programId) {
+      state.selectedProgramId = null;
+      state.workouts = [];
+    }
+    await loadDashboard();
+    showToast("Program deleted");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+const assignProgramDialog = $("assign-program-dialog");
+const assignProgramDialogForm = $("assign-program-dialog-form");
+let assignDialogProgramId = null;
+
+function openAssignProgramDialog(programId) {
+  const program = state.programs.find((item) => item.id === programId);
+  if (!program) return;
+  assignDialogProgramId = programId;
+  $("assign-program-dialog-title").textContent = program.title;
+  $("assign-program-dialog-client").innerHTML = state.clients.length
+    ? state.clients
+        .map((client) => `<option value="${client.id}">${escapeHtml(userLabel(client))}</option>`)
+        .join("")
+    : '<option value="">No clients available</option>';
+  assignProgramDialog.showModal();
+  $("assign-program-dialog-client").focus();
+}
+
+function closeAssignProgramDialog() {
+  assignDialogProgramId = null;
+  assignProgramDialog.close();
+}
+
+document.querySelectorAll("[data-close-assign-dialog]").forEach((button) => {
+  button.addEventListener("click", closeAssignProgramDialog);
+});
+
+assignProgramDialog.addEventListener("click", (event) => {
+  if (event.target === assignProgramDialog) closeAssignProgramDialog();
+});
+
+assignProgramDialogForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!assignDialogProgramId) return;
+  const programId = assignDialogProgramId;
+  const clientId = $("assign-program-dialog-client").value;
+  if (!clientId) {
+    showToast("Choose a client first", true);
+    return;
+  }
+  try {
+    const result = await apiRequest(`/workouts/programs/${programId}/assign`, {
+      method: "POST",
+      body: JSON.stringify({
+        client_id: clientId,
+        notes: "Pushed from the trainer program dashboard.",
+      }),
+    });
+    showToast(result.message || "Program pushed to client");
+    closeAssignProgramDialog();
+    await loadDashboard();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+
+async function renameProgram(programId) {
+  const program = state.programs.find((item) => item.id === programId);
+  if (!program) return;
+  const title = window.prompt("Program name", program.title);
+  if (title === null || !title.trim() || title.trim() === program.title) return;
+
+  try {
+    await apiRequest(`/workouts/programs/${programId}`, {
+      method: "PUT",
+      body: JSON.stringify({ title: title.trim() }),
+    });
+    program.title = title.trim();
+    renderProgramSelects();
+    renderBuilder();
+    showToast("Program renamed");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function duplicateOwnedProgram(programId) {
+  const source = state.programs.find((program) => program.id === programId);
+  if (!source) return;
+  const title = window.prompt("Name for the duplicated program", `Duplicate of ${source.title}`);
+  if (!title) return;
+  try {
+    const { data } = await apiRequest(`/workouts/programs/${programId}/duplicate`, {
+      method: "POST",
+      body: JSON.stringify({ title }),
+    });
+    state.selectedProgramId = data.program.id;
+    await loadDashboard();
+    showToast("Program duplicated and ready to edit");
+    $("builder-card").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
 
 async function loadDashboard() {
   const { data = {} } = await apiRequest("/trainer/dashboard");
@@ -351,7 +547,9 @@ async function loadProgram() {
 function renderBuilder() {
   const container = $("program-builder");
   const program = state.programs.find((item) => item.id === state.selectedProgramId);
+  $("builder-card").hidden = !program;
   $("builder-title").textContent = program ? program.title : "Program builder";
+  $("rename-program-btn").hidden = !program;
   $("builder-sub").textContent = program
     ? `${state.workouts.length} workout(s) · assigned to ${program.assignment_count} client(s)`
     : "";
@@ -362,30 +560,41 @@ function renderBuilder() {
   } else if (!state.workouts.length) {
     container.innerHTML = `
       <p class="muted">${escapeHtml(program.description || "")}</p>
-      <div class="empty-state">This program has no workouts yet. Add one (e.g. “Day A – Lower body”) below.</div>`;
+      <div class="empty-state">
+        <p>This program has no workouts yet.</p>
+        <button type="button" class="btn-secondary" data-add-workout>+ Add first workout</button>
+      </div>`;
   } else {
     container.innerHTML = `
       ${program.description ? `<p class="muted">${escapeHtml(program.description)}</p>` : ""}
       <div class="stack">
         ${state.workouts.map(renderWorkoutBlock).join("")}
       </div>`;
+    container.insertAdjacentHTML(
+      "beforeend",
+      '<button type="button" class="btn-secondary add-workout-bottom" data-add-workout>+ Add another workout/day</button>',
+    );
   }
 
-  $("add-exercise-workout").innerHTML = state.workouts.length
-    ? state.workouts
-        .map((workout) => `<option value="${workout.id}">${escapeHtml(workout.name)}</option>`)
-        .join("")
-    : '<option value="">Add a workout first</option>';
 }
 
+$("rename-program-btn").addEventListener("click", () => {
+  if (state.selectedProgramId) renameProgram(state.selectedProgramId);
+});
+
 function renderWorkoutBlock(workout) {
+  const datalistId = `edit-exercise-suggestions-${workout.id}`;
   const rows = workout.exercises
     .map(
       (item) => `
-        <tr data-item="${item.id}">
+        <tr data-item="${item.id}" draggable="true">
           <td>
-            <strong>${escapeHtml(item.name)}</strong>
-            <div class="muted small">${escapeHtml(item.category || "")}${item.equipment ? ` · ${escapeHtml(item.equipment)}` : ""}</div>
+            <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">⋮⋮</span>
+            <button type="button" class="exercise-name-display" data-edit-exercise-name="${item.id}"
+              aria-label="Edit ${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>
+            <input class="exercise-name-input" type="search" name="exercise_name"
+              list="${datalistId}" value="${escapeHtml(item.name)}" maxlength="150"
+              aria-label="Exercise name" hidden />
           </td>
           <td><input type="number" min="1" name="sets" value="${escapeHtml(item.sets)}" aria-label="Sets" /></td>
           <td><input name="reps" value="${escapeHtml(item.reps)}" aria-label="Reps" /></td>
@@ -400,24 +609,85 @@ function renderWorkoutBlock(workout) {
     )
     .join("");
 
+  const isCollapsed = state.collapsedWorkouts.has(workout.id);
   return `
     <article class="mini-card" data-workout="${workout.id}">
       <div class="section-header">
         <h3>${escapeHtml(workout.name)}</h3>
         <div class="header-actions">
+          <button type="button" class="btn-secondary" data-toggle-workout="${workout.id}">${isCollapsed ? "Expand" : "Collapse"}</button>
           <button type="button" class="btn-secondary" data-rename-workout="${workout.id}">Rename</button>
           <button type="button" class="btn-danger" data-delete-workout="${workout.id}">Delete</button>
         </div>
       </div>
-      ${
-        workout.exercises.length
+      ${isCollapsed
+        ? ""
+        : workout.exercises.length
           ? `<div class="table-wrap"><table class="data-table">
               <thead><tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Weight (${getWeightUnit()})</th><th>Rest (s)</th><th>Notes</th><th></th></tr></thead>
               <tbody>${rows}</tbody>
             </table></div>`
-          : '<p class="muted">No exercises yet. Use “Add exercise to a workout” below.</p>'
-      }
+          : '<p class="muted">No exercises yet. Add the first exercise below.</p>'}
+      ${isCollapsed ? "" : `${renderInlineExerciseForm(workout)}
+        <datalist id="${datalistId}">${state.exercises.map((exercise) =>
+          `<option value="${escapeHtml(exercise.name)}"></option>`).join("")}</datalist>`}
     </article>`;
+}
+
+function renderInlineExerciseForm(workout) {
+  const datalistId = `exercise-suggestions-${workout.id}`;
+  const options = state.exercises
+    .map(
+      (exercise) =>
+        `<option value="${escapeHtml(exercise.name)}">${escapeHtml(
+          [exercise.category, exercise.equipment].filter(Boolean).join(" · "),
+        )}</option>`,
+    )
+    .join("");
+  return `
+    <form class="inline-exercise-form" data-add-exercise-workout="${workout.id}">
+      <strong>Add exercise</strong>
+      <div class="inline-exercise-fields">
+        <input type="search" name="exercise_name" list="${datalistId}" maxlength="150"
+          placeholder="Search or type an exercise" aria-label="Exercise" autocomplete="off" required />
+        <datalist id="${datalistId}">${options}</datalist>
+        <input type="number" name="sets" min="1" value="3" placeholder="Sets" aria-label="Sets" required />
+        <input name="reps" value="10" placeholder="Reps" aria-label="Reps" required />
+        <input type="number" name="target_weight" min="0" step="any" placeholder="${getWeightUnit()}" aria-label="Target weight in ${getWeightUnit()}" />
+        <input type="number" name="rest_seconds" min="0" step="15" placeholder="Rest (s)" aria-label="Rest in seconds" />
+        <input name="notes" placeholder="Notes (optional)" aria-label="Coaching notes" />
+        <button type="submit" class="btn-secondary">Add exercise</button>
+      </div>
+    </form>`;
+}
+
+async function findOrCreateExercise(name) {
+    const normalizedName = String(name || "").trim();
+    if (!normalizedName) {
+      throw new Error("Exercise name is required");
+    }
+
+    const existing = state.exercises.find(
+      (exercise) => exercise.name.trim().toLowerCase() === normalizedName.toLowerCase(),
+    );
+    if (existing) return existing.id;
+
+    const { data } = await apiRequest("/exercises", {
+      method: "POST",
+      body: JSON.stringify({
+        name: normalizedName,
+        category: "Custom",
+        description: "",
+        equipment: "",
+        difficulty: "beginner",
+      }),
+    });
+    const exercise = {
+      ...data.exercise,
+      is_custom: true,
+    };
+    state.exercises.push(exercise);
+    return exercise.id;
 }
 
 $("program-builder").addEventListener("click", async (event) => {
@@ -425,7 +695,25 @@ $("program-builder").addEventListener("click", async (event) => {
   const base = `/workouts/programs/${state.selectedProgramId}`;
 
   try {
-    if (target.dataset.saveItem) {
+    if (target.dataset.addWorkout !== undefined) {
+      await addWorkout();
+    } else if (target.dataset.toggleWorkout) {
+      const workoutId = Number(target.dataset.toggleWorkout);
+      if (state.collapsedWorkouts.has(workoutId)) {
+        state.collapsedWorkouts.delete(workoutId);
+      } else {
+        state.collapsedWorkouts.add(workoutId);
+      }
+      renderBuilder();
+    } else if (target.dataset.editExerciseName) {
+      const row = target.closest("tr");
+      const display = row.querySelector(".exercise-name-display");
+      const input = row.querySelector(".exercise-name-input");
+      display.hidden = true;
+      input.hidden = false;
+      input.focus();
+      input.select();
+    } else if (target.dataset.saveItem) {
       const row = target.closest("tr");
       const body = {};
       row.querySelectorAll("input").forEach((input) => {
@@ -436,12 +724,16 @@ $("program-builder").addEventListener("click", async (event) => {
           body[input.name] = input.value;
         }
       });
+      body.exercise_id = await findOrCreateExercise(body.exercise_name);
+      delete body.exercise_name;
       await apiRequest(`${base}/exercises/${target.dataset.saveItem}`, {
         method: "PUT",
         body: JSON.stringify(body),
       });
       showToast("Targets saved");
       await loadProgram();
+    } else if (target.dataset.dragHandle) {
+      return;
     } else if (target.dataset.removeItem) {
       await apiRequest(`${base}/exercises/${target.dataset.removeItem}`, { method: "DELETE" });
       showToast("Exercise removed");
@@ -466,52 +758,103 @@ $("program-builder").addEventListener("click", async (event) => {
   }
 });
 
-onSubmit(
-  $("create-program-form"),
-  async (payload, form) => {
+const builder = $("program-builder");
+builder.addEventListener("dragstart", (event) => {
+  const row = event.target.closest("tr[draggable]");
+  if (!row) return;
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("text/plain", row.dataset.item);
+  row.classList.add("is-dragging");
+});
+builder.addEventListener("dragend", (event) => {
+  event.target.closest("tr[draggable]")?.classList.remove("is-dragging");
+});
+builder.addEventListener("dragover", (event) => {
+  const row = event.target.closest("tr[draggable]");
+  if (!row) return;
+  event.preventDefault();
+  const dragging = builder.querySelector("tr.is-dragging");
+  if (!dragging || dragging === row) return;
+  const rect = row.getBoundingClientRect();
+  row.parentElement.insertBefore(dragging, event.clientY < rect.top + rect.height / 2 ? row : row.nextSibling);
+});
+builder.addEventListener("drop", async (event) => {
+  const row = event.target.closest("tr[draggable]");
+  if (!row) return;
+  event.preventDefault();
+  const table = row.closest("table");
+  const workout = row.closest("[data-workout]");
+  const itemIds = [...table.querySelectorAll("tbody tr[data-item]")].map((item) => Number(item.dataset.item));
+  try {
+    await apiRequest(`/workouts/programs/${state.selectedProgramId}/workouts/${workout.dataset.workout}/exercises/reorder`, {
+      method: "POST",
+      body: JSON.stringify({ item_ids: itemIds }),
+    });
+    showToast("Exercise order updated");
+    await loadProgram();
+  } catch (error) {
+    showToast(error.message, true);
+    await loadProgram();
+  }
+});
+
+async function addWorkout() {
+  if (!state.selectedProgramId) return;
+  const nextDay = state.workouts.length + 1;
+  const name = window.prompt("Workout name", `Day ${nextDay}`);
+  if (!name || !name.trim()) return;
+  await apiRequest(`/workouts/programs/${state.selectedProgramId}/workouts`, {
+    method: "POST",
+    body: JSON.stringify({ name: name.trim() }),
+  });
+  await loadProgram();
+  showToast("Workout added");
+}
+
+async function createProgramFromDashboard() {
+  const title = window.prompt("Program name");
+  if (!title || !title.trim()) return;
+
+  try {
     const { data } = await apiRequest("/workouts/programs", {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ title: title.trim(), description: "" }),
     });
-    form.reset();
     state.selectedProgramId = data.program.id;
-    await loadDashboard();
-  },
-  "Program created",
-);
-
-onSubmit(
-  $("add-workout-form"),
-  async (payload, form) => {
-    if (!state.selectedProgramId) throw new Error("Create a program first");
-    await apiRequest(`/workouts/programs/${state.selectedProgramId}/workouts`, {
+    await apiRequest(`/workouts/programs/${data.program.id}/workouts`, {
       method: "POST",
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ name: "Day 1" }),
     });
-    form.reset();
-    await loadProgram();
-  },
-  "Workout added",
-);
+    await loadDashboard();
+    showToast("Program created with Day 1");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
 
-onSubmit(
-  $("add-exercise-form"),
-  async (payload, form) => {
-    if (!state.selectedProgramId) throw new Error("Create a program first");
-    const { target_weight, ...rest } = payload;
+document.querySelector("#program-builder").addEventListener("submit", async (event) => {
+  const form = event.target.closest("[data-add-exercise-workout]");
+  if (!form) return;
+  event.preventDefault();
+  const payload = formPayload(form);
+  try {
+    const { exercise_name, target_weight, ...rest } = payload;
+    const exerciseId = await findOrCreateExercise(exercise_name);
     await apiRequest(`/workouts/programs/${state.selectedProgramId}/exercises`, {
       method: "POST",
-      body: JSON.stringify({ ...rest, target_weight_kg: fromDisplayWeight(target_weight) }),
+      body: JSON.stringify({
+        ...rest,
+        exercise_id: exerciseId,
+        workout_id: form.dataset.addExerciseWorkout,
+        target_weight_kg: fromDisplayWeight(target_weight),
+      }),
     });
-    const workoutId = payload.workout_id;
-    form.reset();
-    $("add-exercise-workout").value = workoutId;
-    renderExercisePicker();
     await loadProgram();
-    $("add-exercise-workout").value = workoutId;
-  },
-  "Exercise added",
-);
+    showToast("Exercise added");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
 
 /* ---------- Sharing ---------- */
 
@@ -580,8 +923,8 @@ function renderSharedPrograms() {
                 <button type="button" class="btn-secondary" data-preview-shared="${program.id}">${program.id === state.previewProgramId ? "Hide" : "Preview"}</button>
                 ${
                   program.copied_program_id
-                    ? `<button type="button" class="btn-secondary" data-open-copy="${program.copied_program_id}">Open my copy</button>`
-                    : `<button type="button" class="btn-secondary" data-copy-shared="${program.id}">Copy to my programs</button>`
+                    ? `<button type="button" class="btn-secondary" data-open-duplicate="${program.copied_program_id}">Open my duplicate</button>`
+                    : `<button type="button" class="btn-secondary" data-duplicate-shared="${program.id}">Duplicate to my programs</button>`
                 }
               </div>
             </article>`,
@@ -628,8 +971,8 @@ $("shared-search").addEventListener("input", renderSharedPrograms);
 
 $("shared-programs").addEventListener("click", async (event) => {
   const previewId = Number(event.target.dataset.previewShared);
-  const copyId = Number(event.target.dataset.copyShared);
-  const openId = Number(event.target.dataset.openCopy);
+  const duplicateId = Number(event.target.dataset.duplicateShared);
+  const openId = Number(event.target.dataset.openDuplicate);
   try {
     if (previewId) {
       if (state.previewProgramId === previewId) {
@@ -640,11 +983,11 @@ $("shared-programs").addEventListener("click", async (event) => {
         state.previewWorkouts = data.workouts || [];
       }
       renderSharedPrograms();
-    } else if (copyId) {
-      const { data } = await apiRequest(`/workouts/shared-programs/${copyId}/copy`, { method: "POST" });
+    } else if (duplicateId) {
+      const { data } = await apiRequest(`/workouts/shared-programs/${duplicateId}/duplicate`, { method: "POST" });
       state.selectedProgramId = data.program.id;
       await Promise.all([loadDashboard(), loadSharedPrograms()]);
-      showToast("Copied — it's now in your programs and ready to edit");
+      showToast("Duplicated — it's now in your programs and ready to edit");
       $("builder-card").scrollIntoView({ behavior: "smooth", block: "start" });
     } else if (openId) {
       state.selectedProgramId = openId;
@@ -694,6 +1037,7 @@ function groupByCategory(exercises) {
 }
 
 function renderExercisePicker() {
+  if (!$("add-exercise-search") || !$("add-exercise-select")) return;
   const term = $("add-exercise-search").value.trim().toLowerCase();
   const matches = state.exercises.filter((exercise) => exerciseMatches(exercise, term));
   const groups = groupByCategory(matches);
@@ -770,7 +1114,6 @@ async function loadExercises() {
   renderExercisePicker();
 }
 
-$("add-exercise-search").addEventListener("input", renderExercisePicker);
 $("library-search").addEventListener("input", renderLibrary);
 $("library-category").addEventListener("change", renderLibrary);
 

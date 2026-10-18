@@ -98,10 +98,19 @@ async function getProgram(req, res, next) {
 
 async function updateProgram(req, res, next) {
   try {
+    const updates = { ...req.body };
+    if (updates.title !== undefined) {
+      updates.title = String(updates.title).trim();
+      if (!updates.title) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Program title is required" });
+      }
+    }
     const updated = await WorkoutProgram.updateProgramByIdForTrainer(
       req.params.id,
       req.user.id,
-      req.body,
+      updates,
     );
 
     if (updated === null) {
@@ -134,7 +143,33 @@ async function deleteProgram(req, res, next) {
         .json({ success: false, message: "Workout program not found" });
     }
 
+
+
     return res.json({ success: true, message: "Workout program deleted" });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function duplicateProgram(req, res, next) {
+  try {
+    const source = await findOwnedProgram(req, res);
+    if (!source) return;
+
+    const title =
+      req.body.title === undefined ? undefined : String(req.body.title).trim();
+    if (title !== undefined && !title) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Duplicate title cannot be empty" });
+    }
+
+    const duplicate = await ProgramShare.duplicateProgram(source, req.user.id, { title });
+    return res.status(201).json({
+      success: true,
+      message: "Program duplicated and ready to edit",
+      data: { program: duplicate },
+    });
   } catch (error) {
     next(error);
   }
@@ -215,6 +250,52 @@ async function deleteWorkout(req, res, next) {
   }
 }
 
+async function duplicateWorkout(req, res, next) {
+  try {
+    const sourceProgram = await findOwnedProgram(req, res);
+    if (!sourceProgram) return;
+
+    const targetProgramId = req.body.target_program_id || sourceProgram.id;
+    const targetProgram = await WorkoutProgram.findProgramByIdForTrainer(
+      targetProgramId,
+      req.user.id,
+    );
+    if (!targetProgram) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Target workout program not found" });
+    }
+
+    const name =
+      req.body.name === undefined ? undefined : String(req.body.name).trim();
+    if (name !== undefined && !name) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Duplicate workout name cannot be empty" });
+    }
+
+    const workout = await ProgramShare.duplicateWorkoutToProgram({
+      sourceProgramId: sourceProgram.id,
+      sourceWorkoutId: req.params.workoutId,
+      targetProgramId: targetProgram.id,
+      name,
+    });
+    if (!workout) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Workout not found" });
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: "Workout duplicated and ready to edit",
+      data: { workout, target_program_id: targetProgram.id },
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
 async function addExerciseToProgram(req, res, next) {
   try {
     const { workout_id, exercise_id, reps, notes } = req.body;
@@ -287,6 +368,12 @@ async function updateProgramExercise(req, res, next) {
     if (req.body.sets !== undefined) {
       updates.sets = parseOptionalNumber(req.body.sets);
     }
+    if (req.body.exercise_id !== undefined) {
+      updates.exercise_id = Number(req.body.exercise_id);
+      if (!Number.isInteger(updates.exercise_id) || updates.exercise_id < 1) {
+        return res.status(400).json({ success: false, message: "A valid exercise is required" });
+      }
+    }
     if (req.body.target_weight_kg !== undefined) {
       updates.target_weight_kg = parseOptionalNumber(req.body.target_weight_kg);
     }
@@ -309,6 +396,16 @@ async function updateProgramExercise(req, res, next) {
     const program = await findOwnedProgram(req, res);
     if (!program) return;
 
+    if (updates.exercise_id !== undefined) {
+      const exercise = await Exercise.findExerciseByIdForTrainer(
+        updates.exercise_id,
+        req.user.id,
+      );
+      if (!exercise) {
+        return res.status(404).json({ success: false, message: "Exercise not found" });
+      }
+    }
+
     const updated = await WorkoutProgramExercise.updateProgramExercise(
       req.params.itemId,
       program.id,
@@ -321,6 +418,29 @@ async function updateProgramExercise(req, res, next) {
     }
 
     return res.json({ success: true, message: "Exercise updated" });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function reorderProgramExercises(req, res, next) {
+  try {
+    const itemIds = Array.isArray(req.body.item_ids) ? req.body.item_ids : [];
+    const program = await findOwnedProgram(req, res);
+    if (!program) return;
+    const workout = await ProgramWorkout.findWorkoutInProgram(req.params.workoutId, program.id);
+    if (!workout) {
+      return res.status(404).json({ success: false, message: "Workout not found in this program" });
+    }
+    const reordered = await WorkoutProgramExercise.reorderExercises(
+      program.id,
+      workout.id,
+      itemIds,
+    );
+    if (!reordered) {
+      return res.status(400).json({ success: false, message: "Invalid exercise order" });
+    }
+    return res.json({ success: true, message: "Exercise order updated" });
   } catch (error) {
     next(error);
   }
@@ -376,6 +496,18 @@ async function assignProgram(req, res, next) {
         .json({ success: false, message: "Client not found" });
     }
 
+    const existing = await Assignment.findAssignmentForClientProgram(
+      client_id,
+      program.id,
+    );
+    if (existing) {
+      return res.json({
+        success: true,
+        message: `${program.title} is already assigned to ${client.name}`,
+        data: { assignment: existing, already_assigned: true },
+      });
+    }
+
     const assignment = await Assignment.assignProgramToClient({
       clientId: client_id,
       workoutProgramId: program.id,
@@ -390,7 +522,7 @@ async function assignProgram(req, res, next) {
       .json({
         success: true,
         message: "Program assigned to client",
-        data: { assignment },
+        data: { assignment, already_assigned: false },
       });
   } catch (error) {
     next(error);
@@ -461,7 +593,7 @@ async function getSharedProgram(req, res, next) {
   }
 }
 
-async function copySharedProgram(req, res, next) {
+async function duplicateSharedProgram(req, res, next) {
   try {
     const program = await ProgramShare.findSharedProgram(
       req.params.id,
@@ -473,11 +605,11 @@ async function copySharedProgram(req, res, next) {
         .json({ success: false, message: "Shared program not found" });
     }
 
-    const copy = await ProgramShare.copyProgram(program, req.user.id);
+    const duplicate = await ProgramShare.duplicateProgram(program, req.user.id);
     return res.status(201).json({
       success: true,
-      message: "Program copied to your programs",
-      data: { program: copy },
+      message: "Program duplicated to your programs",
+      data: { program: duplicate },
     });
   } catch (error) {
     next(error);
@@ -499,16 +631,19 @@ module.exports = {
   getProgram,
   updateProgram,
   deleteProgram,
+  duplicateProgram,
   createWorkout,
   updateWorkout,
   deleteWorkout,
+  duplicateWorkout,
   addExerciseToProgram,
   updateProgramExercise,
+  reorderProgramExercises,
   removeProgramExercise,
   assignProgram,
   listAssignments,
   updateSharing,
   listSharedLibrary,
   getSharedProgram,
-  copySharedProgram,
+  duplicateSharedProgram,
 };

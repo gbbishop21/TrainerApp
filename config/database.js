@@ -193,7 +193,13 @@ async function ensureTrainingSupport() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
 
-    if (!(await columnExists(connection, "workout_program_exercises", "workout_id"))) {
+    if (
+      !(await columnExists(
+        connection,
+        "workout_program_exercises",
+        "workout_id",
+      ))
+    ) {
       await connection.query(`
         ALTER TABLE workout_program_exercises
           ADD COLUMN workout_id BIGINT UNSIGNED NULL AFTER workout_program_id,
@@ -203,7 +209,13 @@ async function ensureTrainingSupport() {
       `);
     }
 
-    if (!(await columnExists(connection, "workout_program_exercises", "target_weight_kg"))) {
+    if (
+      !(await columnExists(
+        connection,
+        "workout_program_exercises",
+        "target_weight_kg",
+      ))
+    ) {
       await connection.query(
         "ALTER TABLE workout_program_exercises ADD COLUMN target_weight_kg DECIMAL(6,2) NULL AFTER reps",
       );
@@ -274,7 +286,13 @@ async function ensureTrainingSupport() {
 
     // A copy of another trainer's shared program remembers where it came from,
     // so it can't be re-shared without the original creator's say.
-    if (!(await columnExists(connection, "workout_programs", "copied_from_trainer_id"))) {
+    if (
+      !(await columnExists(
+        connection,
+        "workout_programs",
+        "copied_from_trainer_id",
+      ))
+    ) {
       await connection.query(`
         ALTER TABLE workout_programs
           ADD COLUMN copied_from_program_id BIGINT UNSIGNED NULL AFTER is_active,
@@ -333,7 +351,9 @@ async function ensureTrainingSupport() {
     const [existing] = await connection.query(
       "SELECT name FROM exercises WHERE created_by IS NULL",
     );
-    const existingNames = new Set(existing.map((row) => row.name.toLowerCase()));
+    const existingNames = new Set(
+      existing.map((row) => row.name.toLowerCase()),
+    );
     for (const exercise of library) {
       if (existingNames.has(exercise.name.toLowerCase())) {
         continue;
@@ -360,12 +380,20 @@ async function ensureTrainingSupport() {
 // points at the right database, whatever it is called.
 async function ensureSchema() {
   const fs = require("fs");
-  const sql = fs.readFileSync(path.resolve(__dirname, "../database/schema.sql"), "utf8");
+  const sql = fs.readFileSync(
+    path.resolve(__dirname, "../database/schema.sql"),
+    "utf8",
+  );
   const statements = sql
     .split(/;\s*(?:\r?\n|$)/)
     .map((statement) => statement.trim())
     .filter((statement) => /^CREATE TABLE/i.test(statement))
-    .map((statement) => statement.replace(/^CREATE TABLE\s+(?!IF NOT EXISTS)/i, "CREATE TABLE IF NOT EXISTS "));
+    .map((statement) =>
+      statement.replace(
+        /^CREATE TABLE\s+(?!IF NOT EXISTS)/i,
+        "CREATE TABLE IF NOT EXISTS ",
+      ),
+    );
 
   const connection = await connect();
   for (const statement of statements) {
@@ -401,7 +429,9 @@ async function waitForDatabase({ attempts = 15, delayMs = 2000 } = {}) {
       return;
     } catch (error) {
       const reason = error.message || error.code || String(error);
-      console.warn(`Database not reachable (attempt ${attempt}/${attempts}) at ${dbConfig.host}:${dbConfig.port}: ${reason}`);
+      console.warn(
+        `Database not reachable (attempt ${attempt}/${attempts}) at ${dbConfig.host}:${dbConfig.port}: ${reason}`,
+      );
       if (attempt === attempts) throw error;
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }

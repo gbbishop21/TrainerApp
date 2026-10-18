@@ -24,6 +24,18 @@ async function assignProgramToClient({
   };
 }
 
+async function findAssignmentForClientProgram(clientId, workoutProgramId) {
+  const [rows] = await query(
+    `SELECT id, client_id, workout_program_id, assigned_by, due_date, status, notes
+     FROM client_workout_assignments
+     WHERE client_id = ? AND workout_program_id = ?
+     ORDER BY assigned_at DESC, id DESC
+     LIMIT 1`,
+    [clientId, workoutProgramId],
+  );
+  return rows[0] || null;
+}
+
 async function listAssignmentsForTrainer(trainerId) {
   const [rows] = await query(
     `SELECT cwa.id, cwa.client_id, cwa.workout_program_id, cwa.assigned_by, cwa.assigned_at, cwa.due_date, cwa.status, cwa.notes,
@@ -136,6 +148,7 @@ async function deleteAssignmentByAdmin(assignmentId) {
 
 module.exports = {
   assignProgramToClient,
+  findAssignmentForClientProgram,
   listAssignmentsForTrainer,
   listAssignmentsForAdmin,
   listAssignmentsForClient,

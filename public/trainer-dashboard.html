@@ -102,70 +102,60 @@
           <div class="section-header">
             <div>
               <h2>My programs</h2>
-              <p class="muted small" style="margin: 4px 0 0">Programs you created or copied. Pick one to edit it below.</p>
             </div>
           </div>
+          <label class="program-filter">
+            <span class="muted small">Show programs assigned to</span>
+            <select id="program-client-filter" aria-label="Filter programs by client">
+              <option value="">All clients</option>
+            </select>
+          </label>
           <div id="my-programs" class="program-grid"></div>
         </section>
+        <dialog id="assign-program-dialog" class="assign-program-dialog">
+          <form method="dialog" id="assign-program-dialog-form">
+            <div class="dialog-head">
+              <div>
+                <h2>Assign program</h2>
+                <p id="assign-program-dialog-title" class="muted small"></p>
+              </div>
+              <button type="button" class="dialog-close" data-close-assign-dialog aria-label="Close">×</button>
+            </div>
+            <label>
+              Client
+              <select id="assign-program-dialog-client" name="client_id" required></select>
+            </label>
+            <div class="dialog-actions">
+              <button type="button" class="btn-link" data-close-assign-dialog>Cancel</button>
+              <button type="submit" class="btn-secondary">Push to client</button>
+            </div>
+          </form>
+        </dialog>
 
-        <section id="builder-card" class="card">
+        <section id="builder-card" class="card" hidden>
           <div class="section-header">
             <div>
               <h2 id="builder-title">Program builder</h2>
               <p id="builder-sub" class="muted small" style="margin: 4px 0 0"></p>
             </div>
-            <label class="switch" id="share-switch">
-              <input type="checkbox" id="share-toggle" />
-              <span class="switch-track" aria-hidden="true"></span>
-              <span>Share with all trainers</span>
-            </label>
+            <div class="header-actions">
+              <button type="button" class="btn-secondary" id="rename-program-btn" hidden>Rename</button>
+              <label class="switch" id="share-switch">
+                <input type="checkbox" id="share-toggle" />
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>Share with all trainers</span>
+              </label>
+            </div>
           </div>
           <p id="share-note" class="muted small"></p>
           <div id="program-builder"></div>
-        </section>
-
-        <section class="grid-2">
-          <section class="card">
-            <h2>Add exercise to a workout</h2>
-            <form id="add-exercise-form" class="stack-form">
-              <label>Workout<select name="workout_id" id="add-exercise-workout" required></select></label>
-              <label>Find exercise<input type="search" id="add-exercise-search" placeholder="Search by name, category, or equipment" /></label>
-              <label>Exercise<select name="exercise_id" id="add-exercise-select" required></select></label>
-              <div class="form-row">
-                <label>Sets<input type="number" name="sets" min="1" value="3" required /></label>
-                <label>Reps<input name="reps" value="10" placeholder="10 or 8-12" required /></label>
-                <label><span>Weight (<span data-unit-label>kg</span>)</span><input type="number" name="target_weight" min="0" step="any" placeholder="Optional" /></label>
-                <label>Rest (s)<input type="number" name="rest_seconds" min="0" step="15" placeholder="90" /></label>
-              </div>
-              <label>Coaching notes<input name="notes" placeholder="e.g. 2 second pause at the bottom" /></label>
-              <button type="submit">Add exercise</button>
-            </form>
-          </section>
-
-          <section class="card stack">
-            <section>
-              <h2>Add a workout</h2>
-              <form id="add-workout-form" class="stack-form">
-                <label>Workout name<input name="name" placeholder="e.g. Day A – Lower body" required /></label>
-                <button type="submit">Add workout to program</button>
-              </form>
-            </section>
-            <section>
-              <h2>New program</h2>
-              <form id="create-program-form" class="stack-form">
-                <label>Title<input name="title" required /></label>
-                <label>Description<textarea name="description"></textarea></label>
-                <button type="submit">Create program</button>
-              </form>
-            </section>
-          </section>
         </section>
 
         <section class="card">
           <div class="section-header">
             <div>
               <h2>Shared library</h2>
-              <p class="muted small" style="margin: 4px 0 0">Programs other trainers have chosen to share. Copy one to make it your own — the original stays theirs.</p>
+              <p class="muted small" style="margin: 4px 0 0">Programs other trainers have chosen to share. Duplicate one to make it your own — the original stays theirs.</p>
             </div>
             <input type="search" id="shared-search" placeholder="Search shared programs" style="max-width: 260px" />
           </div>

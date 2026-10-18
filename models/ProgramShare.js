@@ -46,7 +46,7 @@ async function findSharedProgram(workoutProgramId, trainerId) {
 // Copies a program with its workouts and exercise targets into a new program
 // owned by `newOwnerId`. The copy is independent: later edits on either side
 // don't affect the other.
-async function copyProgram(source, newOwnerId) {
+async function duplicateProgram(source, newOwnerId, { title } = {}) {
   const pool = await connect();
   const connection = await pool.getConnection();
 
@@ -56,7 +56,13 @@ async function copyProgram(source, newOwnerId) {
     const [programResult] = await connection.query(
       `INSERT INTO workout_programs (trainer_id, title, description, is_active, copied_from_program_id, copied_from_trainer_id)
        VALUES (?, ?, ?, 1, ?, ?)`,
-      [newOwnerId, source.title, source.description, source.id, source.trainer_id],
+      [
+        newOwnerId,
+        title || `Copy of ${source.title}`,
+        source.description,
+        source.id,
+        source.trainer_id,
+      ],
     );
     const newProgramId = programResult.insertId;
 
@@ -110,9 +116,89 @@ async function copyProgram(source, newOwnerId) {
   }
 }
 
+async function duplicateWorkoutToProgram({
+  sourceProgramId,
+  sourceWorkoutId,
+  targetProgramId,
+  name,
+}) {
+  const pool = await connect();
+  const connection = await pool.getConnection();
+
+  try {
+    await connection.beginTransaction();
+
+    const [[sourceWorkout]] = await connection.query(
+      "SELECT id, name FROM program_workouts WHERE id = ? AND workout_program_id = ? LIMIT 1",
+      [sourceWorkoutId, sourceProgramId],
+    );
+    if (!sourceWorkout) {
+      await connection.rollback();
+      return null;
+    }
+
+    const [[order]] = await connection.query(
+      "SELECT COALESCE(MAX(order_index), 0) + 1 AS next FROM program_workouts WHERE workout_program_id = ?",
+      [targetProgramId],
+    );
+    const [workoutResult] = await connection.query(
+      "INSERT INTO program_workouts (workout_program_id, name, order_index) VALUES (?, ?, ?)",
+      [targetProgramId, name || `Copy of ${sourceWorkout.name}`, order.next],
+    );
+
+    const [exercises] = await connection.query(
+      `SELECT exercise_id, sets, reps, target_weight_kg, duration_minutes, rest_seconds, notes
+       FROM workout_program_exercises
+       WHERE workout_program_id = ? AND workout_id = ?
+       ORDER BY order_index, id`,
+      [sourceProgramId, sourceWorkoutId],
+    );
+
+    if (exercises.length) {
+      const [[exerciseOrder]] = await connection.query(
+        "SELECT COALESCE(MAX(order_index), 0) AS current FROM workout_program_exercises WHERE workout_program_id = ?",
+        [targetProgramId],
+      );
+      await connection.query(
+        `INSERT INTO workout_program_exercises
+           (workout_program_id, workout_id, exercise_id, order_index, sets, reps, target_weight_kg, duration_minutes, rest_seconds, notes)
+         VALUES ?`,
+        [
+          exercises.map((item, index) => [
+            targetProgramId,
+            workoutResult.insertId,
+            item.exercise_id,
+            exerciseOrder.current + index + 1,
+            item.sets,
+            item.reps,
+            item.target_weight_kg,
+            item.duration_minutes,
+            item.rest_seconds,
+            item.notes,
+          ]),
+        ],
+      );
+    }
+
+    await connection.commit();
+    return {
+      id: workoutResult.insertId,
+      workout_program_id: targetProgramId,
+      name: name || `Copy of ${sourceWorkout.name}`,
+      order_index: order.next,
+    };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
 module.exports = {
   setShared,
   listSharedLibrary,
   findSharedProgram,
-  copyProgram,
+  duplicateProgram,
+  duplicateWorkoutToProgram,
 };
