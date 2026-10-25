@@ -18,6 +18,7 @@ const state = {
   previewWorkouts: [],
   sessions: [],
   collapsedWorkouts: new Set(),
+  feedbackAssignmentId: null,
 };
 
 function userLabel(item) {
@@ -124,6 +125,9 @@ function renderAssignments() {
               </div>
               <p>${escapeHtml(assignment.program_title || "Workout program")}</p>
               <p class="muted small">Due: ${escapeHtml(formatDate(assignment.due_date))}${assignment.notes ? ` · ${escapeHtml(assignment.notes)}` : ""}</p>
+              <button type="button" class="btn-secondary feedback-open-btn" data-feedback-assignment="${assignment.id}">
+                Feedback${assignment.unread_feedback_count ? ` <span class="feedback-badge">${assignment.unread_feedback_count}</span>` : ""}
+              </button>
             </article>
           `,
         )
@@ -224,6 +228,68 @@ $("program-client-filter").addEventListener("change", async (event) => {
   }
   renderMyPrograms();
   await loadProgram();
+});
+
+const trainerFeedbackDialog = document.createElement("dialog");
+trainerFeedbackDialog.className = "feedback-dialog";
+trainerFeedbackDialog.innerHTML = `
+  <form method="dialog" id="trainer-feedback-form">
+    <div class="dialog-head">
+      <div><h2>Feedback</h2><p id="trainer-feedback-title" class="muted small"></p></div>
+      <button type="button" class="dialog-close" data-close-feedback aria-label="Close">×</button>
+    </div>
+    <div id="trainer-feedback-messages" class="feedback-messages"></div>
+    <textarea id="trainer-feedback-input" maxlength="2000" rows="3" placeholder="Write a reply..." required></textarea>
+    <div class="dialog-actions"><button type="button" class="btn-link" data-close-feedback>Cancel</button><button type="submit" class="btn-secondary">Send</button></div>
+  </form>`;
+document.body.appendChild(trainerFeedbackDialog);
+
+async function openTrainerFeedback(assignmentId) {
+  state.feedbackAssignmentId = Number(assignmentId);
+  const assignment = state.assignments.find((item) => Number(item.id) === Number(assignmentId));
+  $("trainer-feedback-title").textContent = `${assignment?.client_name || "Client"} · ${assignment?.program_title || "Program"}`;
+  $("trainer-feedback-messages").innerHTML = '<p class="muted">Loading feedback…</p>';
+  trainerFeedbackDialog.showModal();
+  try {
+    const { data } = await apiRequest(`/trainer/assignments/${assignmentId}/feedback`);
+    $("trainer-feedback-messages").innerHTML = data.feedback.length
+      ? data.feedback.map(renderFeedbackMessage).join("")
+      : '<p class="muted">No feedback yet.</p>';
+    $("trainer-feedback-messages").scrollTop = $("trainer-feedback-messages").scrollHeight;
+  } catch (error) {
+    $("trainer-feedback-messages").innerHTML = `<p class="toast-error">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function renderFeedbackMessage(item) {
+  return `<article class="feedback-message ${item.author_role === "trainer" ? "feedback-outgoing" : "feedback-incoming"}">
+    <div>${escapeHtml(item.message)}</div><small>${escapeHtml(item.author_name || item.author_username || "User")} · ${escapeHtml(formatDate(item.created_at))}</small>
+  </article>`;
+}
+
+$("trainer-assignments").addEventListener("click", (event) => {
+  const id = event.target.closest("[data-feedback-assignment]")?.dataset.feedbackAssignment;
+  if (id) openTrainerFeedback(id);
+});
+trainerFeedbackDialog.addEventListener("click", (event) => {
+  if (event.target.matches("[data-close-feedback]")) trainerFeedbackDialog.close();
+});
+trainerFeedbackDialog.querySelector("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = $("trainer-feedback-input");
+  const message = input.value.trim();
+  if (!message) return;
+  try {
+    await apiRequest(`/trainer/assignments/${state.feedbackAssignmentId}/feedback`, {
+      method: "POST",
+      body: JSON.stringify({ message }),
+    });
+    input.value = "";
+    await openTrainerFeedback(state.feedbackAssignmentId);
+    await loadDashboard();
+  } catch (error) {
+    showToast(error.message, true);
+  }
 });
 
 $("my-programs").addEventListener("click", (event) => {

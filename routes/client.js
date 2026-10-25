@@ -10,6 +10,10 @@ const {
   createSession,
   stats,
 } = require("../controllers/clientController");
+const {
+  getClientFeedback,
+  postClientFeedback,
+} = require("../controllers/feedbackController");
 
 const router = express.Router();
 
@@ -26,5 +30,7 @@ router.get("/sessions", authenticate, requireRole("client"), listSessions);
 router.post("/sessions", authenticate, requireRole("client"), createSession);
 router.post("/trainer", authenticate, requireRole("client"), joinTrainer);
 router.get("/stats", authenticate, requireRole("client"), stats);
+router.get("/assignments/:id/feedback", authenticate, requireRole("client"), getClientFeedback);
+router.post("/assignments/:id/feedback", authenticate, requireRole("client"), postClientFeedback);
 
 module.exports = router;

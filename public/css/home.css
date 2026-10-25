@@ -407,7 +407,9 @@ html {
 
 .exercise-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  width: min(960px, 100%);
+  margin: 0 auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
 
@@ -423,6 +425,32 @@ html {
   width: 100%;
   aspect-ratio: 1;
   background: radial-gradient(circle at 50% 60%, var(--glow), transparent 65%);
+}
+
+.movement-card .limb,
+.movement-card .bench,
+.movement-card .bar,
+.movement-card .bar line {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.movement-card .bar {
+  color: var(--primary);
+}
+
+.movement-card .bar-plate {
+  stroke-width: 5;
+}
+
+.movement-card .bench {
+  stroke-width: 5;
+}
+
+.movement-card .limb {
+  stroke-width: 4;
 }
 
 .exercise-meta {

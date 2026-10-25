@@ -173,6 +173,27 @@ async function ensureTrainingSupport() {
   try {
     const connection = await connect();
 
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS feedback (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+        assignment_id BIGINT UNSIGNED NOT NULL,
+        author_id BIGINT UNSIGNED NOT NULL,
+        reply_to_id BIGINT UNSIGNED NULL,
+        message TEXT NOT NULL,
+        is_read TINYINT(1) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_feedback_assignment (assignment_id),
+        KEY idx_feedback_author (author_id),
+        CONSTRAINT fk_feedback_assignment FOREIGN KEY (assignment_id)
+          REFERENCES client_workout_assignments(id) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_feedback_author FOREIGN KEY (author_id)
+          REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_feedback_reply_to FOREIGN KEY (reply_to_id)
+          REFERENCES feedback(id) ON DELETE CASCADE ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
     // The admin role is the source of truth; keep the legacy is_admin flag in step.
     await connection.query(
       "UPDATE users SET is_admin = (role = 'admin') WHERE is_admin <> (role = 'admin')",

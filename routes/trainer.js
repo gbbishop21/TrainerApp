@@ -10,6 +10,10 @@ const {
   updateClient,
   deleteClient,
 } = require("../controllers/trainerController");
+const {
+  getTrainerFeedback,
+  postTrainerFeedback,
+} = require("../controllers/feedbackController");
 
 const router = express.Router();
 
@@ -26,5 +30,7 @@ router.delete(
   requireRole("trainer"),
   deleteClient,
 );
+router.get("/assignments/:id/feedback", authenticate, requireRole("trainer"), getTrainerFeedback);
+router.post("/assignments/:id/feedback", authenticate, requireRole("trainer"), postTrainerFeedback);
 
 module.exports = router;

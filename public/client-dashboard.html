@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/css/styles.css" />
     <link rel="stylesheet" href="/css/dashboard.css" />
     <link rel="stylesheet" href="/css/client.css" />
+    <link rel="stylesheet" href="/css/feedback.css" />
   </head>
   <body class="client-app">
     <main class="app-shell dashboard-shell">
@@ -143,6 +144,18 @@
     </main>
 
     <dialog id="exercise-dialog" class="exercise-dialog" aria-labelledby="dialog-title"></dialog>
+
+    <dialog id="feedback-dialog" class="feedback-dialog" aria-labelledby="feedback-title">
+      <form method="dialog" id="feedback-form">
+        <div class="dialog-head">
+          <div><h2 id="feedback-title">Feedback</h2><p id="feedback-subtitle" class="muted small"></p></div>
+          <button type="button" class="dialog-close" data-feedback-close aria-label="Close">×</button>
+        </div>
+        <div id="feedback-messages" class="feedback-messages"></div>
+        <textarea id="feedback-input" maxlength="2000" rows="3" placeholder="Write a message..." required></textarea>
+        <div class="dialog-actions"><button type="button" class="btn-link" data-feedback-close>Cancel</button><button type="submit" class="btn-secondary">Send</button></div>
+      </form>
+    </dialog>
 
     <dialog id="account-dialog" class="exercise-dialog account-dialog" aria-labelledby="account-title">
       <div class="dialog-body">

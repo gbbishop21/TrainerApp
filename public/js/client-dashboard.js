@@ -139,19 +139,25 @@ function renderPrograms() {
     .map((assignment) => {
       const percent = Math.round(programProgress(assignment) * 100);
       return `
-        <button type="button" class="game-card program-tile ${assignment.id === state.selectedAssignmentId ? "active" : ""}" data-assignment="${assignment.id}">
+        <div class="game-card program-tile ${assignment.id === state.selectedAssignmentId ? "active" : ""}" data-assignment="${assignment.id}" role="button" tabindex="0">
           <div class="ring" style="--p:${percent}" aria-hidden="true"><span>${percent}%</span></div>
           <div class="tile-body">
             <strong>${escapeHtml(assignment.program_title)}</strong>
             <span class="muted small">Coach ${escapeHtml(assignment.trainer_name || assignment.trainer_username || "-")}</span>
             <span class="muted small">${assignment.workouts.length} workout(s) · ${percent}% explored</span>
           </div>
-        </button>`;
+          <button type="button" class="btn-secondary feedback-open-btn" data-feedback-assignment="${assignment.id}">Feedback</button>
+        </div>`;
     })
     .join("");
 }
 
 $("program-deck").addEventListener("click", (event) => {
+  const feedbackButton = event.target.closest("[data-feedback-assignment]");
+  if (feedbackButton) {
+    openClientFeedback(Number(feedbackButton.dataset.feedbackAssignment));
+    return;
+  }
   const card = event.target.closest("[data-assignment]");
   if (!card) return;
   state.selectedAssignmentId = Number(card.dataset.assignment);
@@ -160,6 +166,53 @@ $("program-deck").addEventListener("click", (event) => {
   renderWorkouts();
   $("session-board").hidden = true;
   $("workout-section").scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
+});
+
+const feedbackDialog = $("feedback-dialog");
+let feedbackAssignmentId = null;
+
+function renderFeedbackMessage(item) {
+  return `<article class="feedback-message ${Number(item.author_id) === Number(user.id) ? "feedback-outgoing" : "feedback-incoming"}">
+    <div>${escapeHtml(item.message)}</div><small>${escapeHtml(item.author_name || item.author_username || "User")} · ${escapeHtml(formatDate(item.created_at))}</small>
+  </article>`;
+}
+
+async function openClientFeedback(assignmentId) {
+  feedbackAssignmentId = assignmentId;
+  const assignment = state.assignments.find((item) => Number(item.id) === assignmentId);
+  $("feedback-subtitle").textContent = assignment?.program_title || "Program feedback";
+  $("feedback-messages").innerHTML = '<p class="muted">Loading feedback…</p>';
+  feedbackDialog.showModal();
+  try {
+    const { data } = await apiRequest(`/client/assignments/${assignmentId}/feedback`);
+    $("feedback-messages").innerHTML = data.feedback.length
+      ? data.feedback.map(renderFeedbackMessage).join("")
+      : '<p class="muted">No feedback yet.</p>';
+    $("feedback-messages").scrollTop = $("feedback-messages").scrollHeight;
+  } catch (error) {
+    $("feedback-messages").innerHTML = `<p class="toast-error">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+document.querySelectorAll("[data-feedback-close]").forEach((button) => {
+  button.addEventListener("click", () => feedbackDialog.close());
+});
+
+$("feedback-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = $("feedback-input");
+  const message = input.value.trim();
+  if (!message) return;
+  try {
+    await apiRequest(`/client/assignments/${feedbackAssignmentId}/feedback`, {
+      method: "POST",
+      body: JSON.stringify({ message }),
+    });
+    input.value = "";
+    await openClientFeedback(feedbackAssignmentId);
+  } catch (error) {
+    showToast(error.message, true);
+  }
 });
 
 /* ---------- Step 2: workouts ---------- */

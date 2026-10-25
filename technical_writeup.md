@@ -92,6 +92,7 @@ Core mounted routes (see [routes/index.js](routes/index.js)):
 - Exercises are added directly inside each workout card, and a `+ Add another workout/day` action appears at the bottom of the selected program.
 - Each workout uses a predictive exercise search field backed by the trainer's exercise library. If the entered name is not already present, it is automatically saved as a custom trainer exercise before being added to the workout.
 - The program list no longer has a top-level Create Program button; a New program card remains available in the list. Existing exercises can be changed and their targets edited directly in the workout table, and exercises can be dragged to reorder them within a workout.
+- Program assignments now support trainer-client feedback threads. Clients and trainers can read oldest-first conversations and send messages; trainer access is restricted to clients linked to that trainer, unread client messages are badged on assignment rows, and opening a thread marks messages from the other participant as read.
 
 - Admin (`/admin`) — admin routes are mounted but some CRUD endpoints are incomplete or only partially implemented; the frontend expects a broader admin API surface (see README `Product plan` and `API contract`).
 
