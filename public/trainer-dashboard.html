@@ -10,74 +10,41 @@
   </head>
   <body>
     <main class="app-shell dashboard-shell">
-      <section class="hero-card">
+      <header class="dashboard-header">
         <div>
           <span class="pill">Trainer view</span>
           <h1>Trainer Dashboard</h1>
-          <p>Build programs, assign them to clients, and follow every session they log.</p>
           <p id="trainer-info" class="muted"></p>
         </div>
-        <div class="auth-card">
-          <div class="section-header">
-            <h2>At a glance</h2>
-            <div class="header-actions">
-              <span id="unit-toggle"></span>
-              <button id="sign-out-btn" type="button" class="btn-secondary">Sign out</button>
-            </div>
-          </div>
-          <ul id="trainer-summary"></ul>
-          <div class="code-card">
-            <div>
-              <span class="muted small">Your trainer code</span>
-              <strong id="trainer-code" class="code-value">–</strong>
-              <span class="muted small">Clients enter this when they sign up, or from their dashboard.</span>
-            </div>
-            <div class="code-actions">
-              <button type="button" class="btn-secondary" data-code-action="copy-code">Copy code</button>
-              <button type="button" class="btn-secondary" data-code-action="copy-link">Copy invite link</button>
-              <button type="button" class="btn-link" data-code-action="regenerate">New code</button>
-            </div>
-          </div>
+        <div class="header-actions">
+          <span id="unit-toggle"></span>
+          <button id="sign-out-btn" type="button" class="btn-secondary">Sign out</button>
         </div>
-      </section>
+      </header>
 
-      <nav class="tab-bar" aria-label="Dashboard sections">
+      <nav class="dashboard-nav" aria-label="Dashboard sections">
+        <div class="dashboard-nav-links">
         <button type="button" class="tab-btn active" data-tab="clients">Clients</button>
         <button type="button" class="tab-btn" data-tab="programs">Programs</button>
         <button type="button" class="tab-btn" data-tab="library">Exercise library</button>
         <button type="button" class="tab-btn" data-tab="activity">Client activity</button>
+        </div>
+        <div class="code-card">
+          <span class="muted small">Your trainer code</span>
+          <strong id="trainer-code" class="code-value">–</strong>
+          <span class="muted small">Share this code with new clients.</span>
+          <div class="code-actions">
+            <button type="button" class="btn-secondary" data-code-action="copy-code">Copy code</button>
+            <button type="button" class="btn-link" data-code-action="regenerate">New code</button>
+          </div>
+        </div>
       </nav>
 
       <!-- Clients -->
       <section class="tab-panel" data-panel="clients">
-        <section class="grid-2">
-          <section class="card">
-            <div class="section-header">
-              <h2>Clients</h2>
-              <button id="refresh-trainer-btn" type="button" class="btn-secondary">Refresh</button>
-            </div>
-            <div id="trainer-clients" class="stack"></div>
-          </section>
-
-          <section class="card">
-            <h2>Assign a program</h2>
-            <form id="assign-program-form" class="stack-form">
-              <label>Client<select name="client_id" id="trainer-client-select" required></select></label>
-              <label>Program<select name="workout_program_id" id="trainer-program-select" required></select></label>
-              <label>Due date<input type="date" name="due_date" /></label>
-              <label>Notes for the client<textarea name="notes" placeholder="e.g. 3 sessions per week, rotate workouts"></textarea></label>
-              <button type="submit">Assign program</button>
-            </form>
-          </section>
-        </section>
-
-        <section class="grid-2">
-          <section class="card">
-            <h2>Assignments</h2>
-            <div id="trainer-assignments" class="stack"></div>
-          </section>
-
-          <section class="card">
+        <div id="trainer-summary" class="dashboard-metrics" role="tablist" aria-label="Client summary filters"></div>
+        <section class="dashboard-workspace">
+          <section class="card create-client-card">
             <h2>Create a client login</h2>
             <p class="muted small" style="margin-top: 4px">Set up an account for a client and send them the login details. They'll be linked to you automatically.</p>
             <form id="create-client-form" class="stack-form">
@@ -93,6 +60,23 @@
               <button type="submit">Create client login</button>
             </form>
             <div id="client-credentials" class="credentials-card" hidden></div>
+          </section>
+
+          <section class="card client-list-card">
+            <div class="section-header">
+              <div>
+                <h2>Clients</h2>
+                <p class="muted small">Track client progress and upcoming programs.</p>
+              </div>
+              <button id="refresh-trainer-btn" type="button" class="btn-secondary">Refresh</button>
+            </div>
+            <div id="trainer-clients" class="table-wrap"></div>
+          </section>
+        </section>
+        <section class="grid-2">
+          <section class="card">
+            <h2>Assignments</h2>
+            <div id="trainer-assignments" class="stack"></div>
           </section>
         </section>
       </section>
@@ -168,17 +152,6 @@
       <!-- Exercise library -->
       <section class="tab-panel" data-panel="library" hidden>
         <section class="card">
-            <div class="section-header">
-              <h2>Exercise library</h2>
-              <span id="library-count" class="muted small"></span>
-            </div>
-            <div class="library-filters">
-              <input type="search" id="library-search" placeholder="Search exercises" />
-              <select id="library-category"></select>
-            </div>
-            <div id="library-list" class="library-grid"></div>
-        </section>
-        <section class="card">
           <h2>Create your own exercise</h2>
           <form id="create-exercise-form" class="stack-form">
             <div class="form-row">
@@ -197,6 +170,17 @@
             <datalist id="category-options"></datalist>
             <button type="submit">Save exercise</button>
           </form>
+        </section>
+        <section class="card">
+            <div class="section-header">
+              <h2>Exercise library</h2>
+              <span id="library-count" class="muted small"></span>
+            </div>
+            <div class="library-filters">
+              <input type="search" id="library-search" placeholder="Search exercises" />
+              <select id="library-category"></select>
+            </div>
+            <div id="library-list" class="library-grid"></div>
         </section>
       </section>
 

@@ -17,6 +17,7 @@ const state = {
   previewProgramId: null,
   previewWorkouts: [],
   sessions: [],
+  clientFilter: "active",
   collapsedWorkouts: new Set(),
   feedbackAssignmentId: null,
 };
@@ -68,38 +69,78 @@ document.querySelectorAll(".tab-btn").forEach((button) => {
 /* ---------- Clients and assignments ---------- */
 
 function renderSummary() {
-  $("trainer-summary").innerHTML = [
-    `<li>${state.clients.length} client(s)</li>`,
-    `<li>${state.programs.length} program(s)</li>`,
-    `<li>${state.assignments.length} assignment(s)</li>`,
-  ].join("");
+  const counts = {
+    active: state.clients.filter((client) => {
+      const assignments = clientAssignments(client.id);
+      return assignments.length === 0 || assignments.some((item) => item.status !== "completed");
+    }).length,
+    completed: state.assignments.filter((item) => item.status === "completed").length,
+    incomplete: state.assignments.filter((item) => item.status !== "completed").length,
+    feedback: new Set(
+      state.assignments.filter((item) => Number(item.unread_feedback_count) > 0).map((item) => item.client_id),
+    ).size,
+  };
+  const metrics = [
+    ["active", "Active clients", counts.active],
+    ["completed", "Programs Completed", counts.completed],
+    ["incomplete", "Programs Outstanding", counts.incomplete],
+    ["feedback", "Unread feedback", counts.feedback],
+  ];
+  $("trainer-summary").innerHTML = metrics
+    .map(
+      ([filter, label, count]) => `
+        <button type="button" class="metric-tab ${state.clientFilter === filter ? "active" : ""}" data-client-filter="${filter}" role="tab" aria-selected="${state.clientFilter === filter}">
+          <span class="muted small">${label}</span>
+          <strong>${count}</strong>
+        </button>`,
+    )
+    .join("");
+}
+
+function clientAssignments(clientId) {
+  return state.assignments.filter((assignment) => String(assignment.client_id) === String(clientId));
+}
+
+function clientRowData(client) {
+  const assignments = clientAssignments(client.id);
+  const sessions = state.sessions.filter((session) => String(session.client_id) === String(client.id));
+  return {
+    ...client,
+    assignments,
+    latestSession: sessions[0],
+    upcoming: assignments.find((assignment) => assignment.status !== "completed"),
+    hasUnreadFeedback: assignments.some((assignment) => Number(assignment.unread_feedback_count) > 0),
+  };
 }
 
 function renderClients() {
-  $("trainer-clients").innerHTML = state.clients.length
-    ? state.clients
+  const rows = state.clients.map(clientRowData).filter((client) => {
+    if (state.clientFilter === "active") return client.assignments.length === 0 || client.assignments.some((item) => item.status !== "completed");
+    if (state.clientFilter === "completed") return client.assignments.some((item) => item.status === "completed");
+    if (state.clientFilter === "incomplete") return client.assignments.some((item) => item.status !== "completed");
+    return client.hasUnreadFeedback;
+  });
+  $("trainer-clients").innerHTML = rows.length
+    ? `<table class="data-table client-table">
+        <thead><tr><th>Name</th><th>Email</th><th>Upcoming program</th><th>Last completed session</th><th>View</th></tr></thead>
+        <tbody>${rows
         .map(
           (client) => `
-            <article class="mini-card">
-              <div class="section-header">
-                <div>
-                  <strong>${escapeHtml(userLabel(client))}</strong>
-                  <div class="muted small">${escapeHtml(client.email)}</div>
-                </div>
-                <button type="button" class="btn-secondary" data-view-activity="${client.id}">View activity</button>
-              </div>
-            </article>
+            <tr>
+              <td><div class="client-name">${escapeHtml(client.name)}</div><div class="muted small">@${escapeHtml(client.username || "client")}</div></td>
+              <td>${escapeHtml(client.email)}</td>
+              <td>${client.upcoming ? `<strong>${escapeHtml(client.upcoming.program_title || "Workout program")}</strong><div class="muted small">${escapeHtml((client.upcoming.status || "assigned").replace("_", " "))}</div>` : '<span class="muted">None scheduled</span>'}</td>
+              <td>${client.latestSession ? formatDate(client.latestSession.session_date) : '<span class="muted">Not completed</span>'}</td>
+              <td><button type="button" class="btn-secondary" data-view-activity="${client.id}">View</button></td>
+            </tr>
           `,
         )
-        .join("")
-    : '<p class="muted">No clients yet. Clients can register with your username, or you can create one.</p>';
+        .join("")}</tbody></table>`
+    : `<p class="muted">${state.clients.length ? "No clients match this view." : "No clients yet. Create a login to add your first client."}</p>`;
 
   const options = state.clients
     .map((client) => `<option value="${client.id}">${escapeHtml(userLabel(client))}</option>`)
     .join("");
-  $("trainer-client-select").innerHTML =
-    options || '<option value="">No clients available</option>';
-
   const activitySelect = $("activity-client-select");
   const current = activitySelect.value;
   activitySelect.innerHTML = `<option value="">All clients</option>${options}`;
@@ -112,6 +153,14 @@ function renderClients() {
     ? selectedFilter
     : "";
 }
+
+$("trainer-summary").addEventListener("click", (event) => {
+  const filter = event.target.closest("[data-client-filter]")?.dataset.clientFilter;
+  if (!filter) return;
+  state.clientFilter = filter;
+  renderSummary();
+  renderClients();
+});
 
 function renderAssignments() {
   $("trainer-assignments").innerHTML = state.assignments.length
@@ -136,12 +185,6 @@ function renderAssignments() {
 }
 
 function renderProgramSelects() {
-  const options = state.programs
-    .map((program) => `<option value="${program.id}">${escapeHtml(program.title)}</option>`)
-    .join("");
-  $("trainer-program-select").innerHTML =
-    options || '<option value="">Create a program first</option>';
-
   if (!state.programs.some((program) => program.id === state.selectedProgramId)) {
     state.selectedProgramId = state.programs[0]?.id ?? null;
   }
@@ -450,10 +493,14 @@ async function duplicateOwnedProgram(programId) {
 }
 
 async function loadDashboard() {
-  const { data = {} } = await apiRequest("/trainer/dashboard");
+  const [{ data = {} }, sessionsResult] = await Promise.all([
+    apiRequest("/trainer/dashboard"),
+    apiRequest("/trainer/sessions"),
+  ]);
   state.clients = data.clients || [];
   state.programs = data.programs || [];
   state.assignments = data.assignments || [];
+  state.sessions = sessionsResult.data?.sessions || [];
   if (data.trainer?.weight_unit && data.trainer.weight_unit !== getWeightUnit()) {
     setStoredWeightUnit(data.trainer.weight_unit);
     renderUnitToggle();
@@ -476,23 +523,6 @@ $("trainer-clients").addEventListener("click", (event) => {
     showTab("activity");
   }
 });
-
-onSubmit(
-  $("assign-program-form"),
-  async (payload, form) => {
-    await apiRequest(`/workouts/programs/${payload.workout_program_id}/assign`, {
-      method: "POST",
-      body: JSON.stringify({
-        client_id: payload.client_id,
-        due_date: payload.due_date || null,
-        notes: payload.notes || null,
-      }),
-    });
-    form.reset();
-    await loadDashboard();
-  },
-  "Program assigned",
-);
 
 /* ---------- Client logins & trainer code ---------- */
 

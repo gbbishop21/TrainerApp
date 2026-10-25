@@ -13,9 +13,105 @@
   gap: 20px;
 }
 
-.dashboard-shell .hero-card,
 .dashboard-shell .card {
   width: 100%;
+}
+
+.dashboard-header {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 20px;
+  padding: 8px 4px 0;
+}
+
+.dashboard-header h1 {
+  margin: 8px 0 4px;
+}
+
+/* Tabs sit in the top-left corner with the trainer code directly beneath them. */
+.dashboard-nav {
+  width: 100%;
+  display: grid;
+  justify-items: start;
+}
+
+.dashboard-nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dashboard-nav .code-card {
+  display: grid;
+  justify-content: start;
+  gap: 6px;
+  width: min(320px, 100%);
+  margin-top: 14px;
+}
+
+.dashboard-nav .code-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.dashboard-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.metric-tab {
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  background: rgba(9, 20, 36, 0.82);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.metric-tab:hover,
+.metric-tab.active {
+  border-color: var(--primary);
+  background: rgba(79, 140, 255, 0.14);
+}
+
+.metric-tab strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 1.7rem;
+}
+
+/* Create-login box on the left (25%), client list on the right (75%). */
+.dashboard-workspace {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) minmax(0, 3fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.client-list-card {
+  min-width: 0;
+}
+
+.client-table td:first-child {
+  min-width: 160px;
+}
+
+.client-table .client-name {
+  font-weight: 700;
+}
+
+.client-table .client-email {
+  margin-top: 3px;
+}
+
+.client-table .status-cell {
+  min-width: 130px;
 }
 
 .grid-2 {
@@ -185,6 +281,32 @@
   width: 100%;
   display: grid;
   gap: 20px;
+}
+
+@media (max-width: 900px) {
+  .dashboard-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  /* On narrow screens the client list comes first, above the create-login box. */
+  .client-list-card {
+    order: -1;
+  }
+
+  .dashboard-nav .code-card {
+    width: 100%;
+  }
+}
+
+@media (max-width: 700px) {
+  .dashboard-header {
+    align-items: start;
+    flex-direction: column;
+  }
+
+  .dashboard-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* Tables */
