@@ -69,7 +69,13 @@ function loadDraft() {
 const selectedAssignment = () => state.assignments.find((item) => item.id === state.selectedAssignmentId);
 const selectedWorkout = () => selectedAssignment()?.workouts.find((item) => item.id === state.selectedWorkoutId);
 const workoutStats = (workoutId) => state.stats?.workouts.find((item) => item.workout_id === workoutId);
-const bestFor = (name) => state.stats?.bests[name] ?? null;
+const bestFor = (name) => {
+  const previousLifts = state.lifts
+    .filter((lift) => lift.exercise_name === name)
+    .map((lift) => Number(lift.weight_kg))
+    .filter((weight) => Number.isFinite(weight) && weight > 0);
+  return previousLifts.length ? Math.max(...previousLifts) : null;
+};
 
 function entrySetsLogged(entry) {
   return (entry?.sets || []).filter((set) => set.weight_kg !== "" || set.reps !== "");
@@ -80,7 +86,7 @@ function entryTopKg(entry) {
   return weights.length ? Math.max(...weights) : null;
 }
 
-// A personal best beats a weight logged before; a first-ever weight isn't one.
+// A personal best beats the best weight from a previously completed workout.
 function isPersonalBest(item, entry) {
   const top = entryTopKg(entry);
   const best = bestFor(item.name);
