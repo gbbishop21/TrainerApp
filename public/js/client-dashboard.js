@@ -1069,9 +1069,12 @@ function maybePromptBodyCheckin() {
     const form = $("body-checkin-form");
     form.body_weight.value = latestLog ? displayCheckinWeight(latestLog.weight_kg) : "";
     form.goal_weight.value = state.client.goal_weight_kg ? displayCheckinWeight(state.client.goal_weight_kg) : "";
-    form.log_date.value = todayIso();
     bodyCheckinDialog.showModal();
     form.body_weight.focus();
+}
+
+function closeBodyCheckin() {
+  bodyCheckinDialog.close();
 }
 
 function displayCheckinWeight(weightKg) {
@@ -1093,17 +1096,6 @@ bodyCheckinDialog.addEventListener("click", (event) => {
     } catch {
       // Continue without a session-level dismissal in private browsing.
     }
-  }
-  closeBodyCheckin();
-});
-
-document.querySelector('[data-body-checkin="later"]')?.addEventListener("click", (event) => {
-  event.preventDefault();
-  event.stopPropagation();
-  try {
-    sessionStorage.setItem(bodyCheckinSkipKey, currentMonthKey());
-  } catch {
-    // Continue without a session-level dismissal in private browsing.
   }
   closeBodyCheckin();
 });
@@ -1138,7 +1130,7 @@ $("body-checkin-form").addEventListener("submit", async (event) => {
       await apiRequest("/client/progress", {
         method: "POST",
         body: JSON.stringify({
-          log_date: form.log_date.value,
+          log_date: todayIso(),
           weight_kg: currentWeightKg,
           goal_weight_kg: goalWeightKg,
           body_fat_pct: null,

@@ -4,6 +4,16 @@ const ProgramWorkout = require("../models/ProgramWorkout");
 const WorkoutProgramExercise = require("../models/WorkoutProgramExercise");
 const WorkoutSession = require("../models/WorkoutSession");
 const User = require("../models/User");
+const { checkProgressLog } = require("../utils/validation");
+
+// Blank form fields arrive as "" or null; anything else must parse as a number.
+function optionalNumber(value) {
+  return value === undefined || value === null || value === "" ? null : Number(value);
+}
+
+function roundTo2(value) {
+  return value === null ? null : Math.round(value * 100) / 100;
+}
 
 async function enrichAssignmentsWithWorkouts(assignments) {
   return Promise.all(
@@ -82,29 +92,28 @@ async function listProgress(req, res, next) {
 
 async function createProgress(req, res, next) {
   try {
-    const { log_date, weight_kg, body_fat_pct, notes, goal_weight_kg } = req.body;
-
-    if (!log_date) {
-      return res
-        .status(400)
-        .json({ success: false, message: "log_date is required" });
-    }
-    if (goal_weight_kg !== undefined && goal_weight_kg !== null && goal_weight_kg !== "") {
-      const goalWeight = Number(goal_weight_kg);
-      if (!Number.isFinite(goalWeight) || goalWeight <= 0 || goalWeight > 1000) {
-        return res.status(400).json({ success: false, message: "Goal weight must be between 0 and 1000" });
-      }
+    const entry = {
+      logDate: req.body.log_date,
+      weightKg: optionalNumber(req.body.weight_kg),
+      bodyFatPct: optionalNumber(req.body.body_fat_pct),
+      goalWeightKg: optionalNumber(req.body.goal_weight_kg),
+      notes: req.body.notes ? String(req.body.notes).trim() : null,
+    };
+    const error = checkProgressLog(entry);
+    if (error) {
+      return res.status(400).json({ success: false, message: error });
     }
 
+    // Values arrive converted from lb, so round to the column's two decimals.
     const log = await ProgressLog.createProgressLog({
       clientId: req.user.id,
-      logDate: log_date,
-      weightKg: weight_kg,
-      bodyFatPct: body_fat_pct,
-      notes,
+      logDate: entry.logDate,
+      weightKg: roundTo2(entry.weightKg),
+      bodyFatPct: roundTo2(entry.bodyFatPct),
+      notes: entry.notes,
     });
-    if (goal_weight_kg !== undefined && goal_weight_kg !== null && goal_weight_kg !== "") {
-      await User.updateGoalWeight(req.user.id, Number(goal_weight_kg));
+    if (entry.goalWeightKg !== null) {
+      await User.updateGoalWeight(req.user.id, roundTo2(entry.goalWeightKg));
     }
 
     return res

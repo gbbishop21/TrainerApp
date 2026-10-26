@@ -2,7 +2,8 @@ const { query } = require("../config/database");
 
 async function listProgressLogsForClient(clientId) {
   const [rows] = await query(
-    "SELECT id, client_id, log_date, weight_kg, body_fat_pct, notes, created_at FROM progress_logs WHERE client_id = ? ORDER BY log_date DESC",
+    // Plain YYYY-MM-DD so the browser never shifts the day across timezones.
+    "SELECT id, client_id, DATE_FORMAT(log_date, '%Y-%m-%d') AS log_date, weight_kg, body_fat_pct, notes, created_at FROM progress_logs WHERE client_id = ? ORDER BY progress_logs.log_date DESC, id DESC",
     [clientId],
   );
   return rows;

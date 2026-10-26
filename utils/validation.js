@@ -47,6 +47,26 @@ function checkPersonalRecord({ exerciseName, reps, weightKg, recordDate, notes }
   return null;
 }
 
+// Bodyweight/body-fat entries; weights are in kg and fit DECIMAL(5,2).
+function checkProgressLog({ logDate, weightKg, bodyFatPct, goalWeightKg, notes }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(logDate || "") || Number.isNaN(Date.parse(logDate))) {
+    return "Enter a valid date";
+  }
+  if (Date.parse(logDate) > Date.now() + 24 * 60 * 60 * 1000) return "Date can't be in the future";
+  if (weightKg === null && bodyFatPct === null) return "Enter a bodyweight or body fat percentage";
+  if (weightKg !== null && (!Number.isFinite(weightKg) || weightKg <= 0 || weightKg >= 1000)) {
+    return "Bodyweight must be greater than 0 and under 1000 kg";
+  }
+  if (bodyFatPct !== null && (!Number.isFinite(bodyFatPct) || bodyFatPct < 0 || bodyFatPct > 100)) {
+    return "Body fat must be between 0 and 100%";
+  }
+  if (goalWeightKg !== null && (!Number.isFinite(goalWeightKg) || goalWeightKg <= 0 || goalWeightKg >= 1000)) {
+    return "Goal weight must be greater than 0 and under 1000 kg";
+  }
+  if (notes && notes.length > 500) return "Notes must be 500 characters or fewer";
+  return null;
+}
+
 // Readable temporary password for trainer-created accounts, e.g. "Kp7m-Qx3w-Rt9z".
 function generateTemporaryPassword() {
   const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
@@ -62,5 +82,6 @@ module.exports = {
   checkPassword,
   checkUsername,
   checkPersonalRecord,
+  checkProgressLog,
   generateTemporaryPassword,
 };
