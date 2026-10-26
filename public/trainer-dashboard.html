@@ -5,26 +5,221 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Trainer Dashboard</title>
     <link rel="stylesheet" href="/css/styles.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
+    <link rel="stylesheet" href="/css/feedback.css" />
+    <link rel="stylesheet" href="/css/progress.css" />
   </head>
   <body>
-    <main class="app-shell">
-      <section class="hero-card">
+    <main class="app-shell dashboard-shell">
+      <header class="dashboard-header">
         <div>
+          <span class="pill">Trainer view</span>
           <h1>Trainer Dashboard</h1>
-          <p>Manage clients, programs, and exercises from one place.</p>
-          <p id="trainer-info"></p>
+          <p id="trainer-info" class="muted"></p>
         </div>
-        <div class="auth-card">
-          <h2>Quick Actions</h2>
-          <ul>
-            <li>View clients</li>
-            <li>Create workout programs</li>
-            <li>Build exercise library</li>
-          </ul>
+        <div class="header-actions">
+          <span id="unit-toggle"></span>
+          <button id="sign-out-btn" type="button" class="btn-secondary">Sign out</button>
         </div>
+      </header>
+
+      <nav class="dashboard-nav" aria-label="Dashboard sections">
+        <div class="dashboard-nav-links">
+        <button type="button" class="tab-btn active" data-tab="clients">Clients</button>
+        <button type="button" class="tab-btn" data-tab="programs">Programs</button>
+        <button type="button" class="tab-btn" data-tab="library">Exercise library</button>
+        <button type="button" class="tab-btn" data-tab="progress">Client progress</button>
+        <button type="button" class="tab-btn" data-tab="activity">Client activity</button>
+        </div>
+        <div class="code-card">
+          <span class="muted small">Your trainer code</span>
+          <strong id="trainer-code" class="code-value">–</strong>
+          <span class="muted small">Share this code with new clients.</span>
+          <div class="code-actions">
+            <button type="button" class="btn-secondary" data-code-action="copy-code">Copy code</button>
+            <button type="button" class="btn-link" data-code-action="regenerate">New code</button>
+          </div>
+        </div>
+      </nav>
+
+      <!-- Clients -->
+      <section class="tab-panel" data-panel="clients">
+        <div id="trainer-summary" class="dashboard-metrics" role="tablist" aria-label="Client summary filters"></div>
+        <section class="dashboard-workspace">
+          <section class="card create-client-card">
+            <h2>Create a client login</h2>
+            <p class="muted small" style="margin-top: 4px">Set up an account for a client and send them the login details. They'll be linked to you automatically.</p>
+            <form id="create-client-form" class="stack-form">
+              <label>Name<input name="name" maxlength="100" required /></label>
+              <label>Email<input type="email" name="email" maxlength="255" required /></label>
+              <label><span>Username <span class="muted">(optional)</span></span><input name="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9._\-]{3,30}" title="3–30 characters: letters, numbers, dots, dashes, or underscores" placeholder="Created from their email if left blank" /></label>
+              <label><span>Password <span class="muted">(optional)</span></span>
+                <span class="password-row">
+                  <input type="text" name="password" minlength="8" autocomplete="new-password" placeholder="Leave blank to generate one" />
+                  <button type="button" class="btn-secondary" id="generate-password-btn">Generate</button>
+                </span>
+              </label>
+              <button type="submit">Create client login</button>
+            </form>
+            <div id="client-credentials" class="credentials-card" hidden></div>
+          </section>
+
+          <section class="card client-list-card">
+            <div class="section-header">
+              <div>
+                <h2>Clients</h2>
+                <p class="muted small">Track client progress and upcoming programs.</p>
+              </div>
+              <button id="refresh-trainer-btn" type="button" class="btn-secondary">Refresh</button>
+            </div>
+            <div id="trainer-clients" class="table-wrap"></div>
+          </section>
+        </section>
+        <section class="grid-2">
+          <section class="card">
+            <h2>Assignments</h2>
+            <div id="trainer-assignments" class="stack"></div>
+          </section>
+        </section>
+      </section>
+
+      <!-- Programs -->
+      <section class="tab-panel" data-panel="programs" hidden>
+        <section class="card">
+          <div class="section-header">
+            <div>
+              <h2>My programs</h2>
+            </div>
+          </div>
+          <label class="program-filter">
+            <span class="muted small">Show programs assigned to</span>
+            <select id="program-client-filter" aria-label="Filter programs by client">
+              <option value="">All clients</option>
+            </select>
+          </label>
+          <div id="my-programs" class="program-grid"></div>
+        </section>
+        <dialog id="assign-program-dialog" class="assign-program-dialog">
+          <form method="dialog" id="assign-program-dialog-form">
+            <div class="dialog-head">
+              <div>
+                <h2>Assign program</h2>
+                <p id="assign-program-dialog-title" class="muted small"></p>
+              </div>
+              <button type="button" class="dialog-close" data-close-assign-dialog aria-label="Close">×</button>
+            </div>
+            <label>
+              Client
+              <select id="assign-program-dialog-client" name="client_id" required></select>
+            </label>
+            <div class="dialog-actions">
+              <button type="button" class="btn-link" data-close-assign-dialog>Cancel</button>
+              <button type="submit" class="btn-secondary">Push to client</button>
+            </div>
+          </form>
+        </dialog>
+
+        <section id="builder-card" class="card" hidden>
+          <div class="section-header">
+            <div>
+              <h2 id="builder-title">Program builder</h2>
+              <p id="builder-sub" class="muted small" style="margin: 4px 0 0"></p>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn-secondary" id="rename-program-btn" hidden>Rename</button>
+              <label class="switch" id="share-switch">
+                <input type="checkbox" id="share-toggle" />
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>Share with all trainers</span>
+              </label>
+            </div>
+          </div>
+          <p id="share-note" class="muted small"></p>
+          <div id="program-builder"></div>
+        </section>
+
+        <section class="card">
+          <div class="section-header">
+            <div>
+              <h2>Shared library</h2>
+              <p class="muted small" style="margin: 4px 0 0">Programs other trainers have chosen to share. Duplicate one to make it your own — the original stays theirs.</p>
+            </div>
+            <input type="search" id="shared-search" placeholder="Search shared programs" style="max-width: 260px" />
+          </div>
+          <div id="shared-programs" class="program-grid"></div>
+          <div id="shared-preview"></div>
+        </section>
+      </section>
+
+      <!-- Exercise library -->
+      <section class="tab-panel" data-panel="library" hidden>
+        <section class="card">
+          <h2>Create your own exercise</h2>
+          <form id="create-exercise-form" class="stack-form">
+            <div class="form-row">
+              <label>Name<input name="name" required /></label>
+              <label>Category<input name="category" list="category-options" placeholder="e.g. Lower Body" /></label>
+              <label>Equipment<input name="equipment" placeholder="e.g. Dumbbell" /></label>
+              <label>Difficulty
+                <select name="difficulty">
+                  <option value="beginner">Beginner</option>
+                  <option value="intermediate">Intermediate</option>
+                  <option value="advanced">Advanced</option>
+                </select>
+              </label>
+            </div>
+            <label>Description / cues<textarea name="description"></textarea></label>
+            <datalist id="category-options"></datalist>
+            <button type="submit">Save exercise</button>
+          </form>
+        </section>
+        <section class="card">
+            <div class="section-header">
+              <h2>Exercise library</h2>
+              <span id="library-count" class="muted small"></span>
+            </div>
+            <div class="library-filters">
+              <input type="search" id="library-search" placeholder="Search exercises" />
+              <select id="library-category"></select>
+            </div>
+            <div id="library-list" class="library-grid"></div>
+        </section>
+      </section>
+
+      <!-- Client progress -->
+      <section class="tab-panel" data-panel="progress" hidden>
+        <section class="card">
+          <div class="section-header">
+            <div>
+              <h2>Client progress</h2>
+              <p class="muted small">Body stats and personal records from your clients' completed workout sets.</p>
+            </div>
+            <label class="header-actions">
+              <span class="muted small">Client</span>
+              <select id="progress-client-select"></select>
+            </label>
+          </div>
+        </section>
+        <div id="trainer-progress"></div>
+      </section>
+
+      <!-- Activity -->
+      <section class="tab-panel" data-panel="activity" hidden>
+        <section class="card">
+          <div class="section-header">
+            <h2>Completed workouts</h2>
+            <label class="header-actions">
+              <span class="muted small">Client</span>
+              <select id="activity-client-select"></select>
+            </label>
+          </div>
+          <div id="activity-list" class="stack"></div>
+        </section>
       </section>
     </main>
 
+    <script src="/js/dashboard-common.js"></script>
+    <script src="/js/progress-tracker.js"></script>
     <script src="/js/trainer-dashboard.js"></script>
   </body>
 </html>

@@ -1,12 +1,31 @@
 const Client = require("../models/Client");
+const WorkoutProgram = require("../models/WorkoutProgram");
+const Assignment = require("../models/Assignment");
+const WorkoutSession = require("../models/WorkoutSession");
+const User = require("../models/User");
 const { hashPassword } = require("../utils/password");
+const { formatTrainerCode } = require("../utils/trainerCode");
+const {
+  checkName,
+  checkEmail,
+  checkPassword,
+  checkUsername,
+  generateTemporaryPassword,
+} = require("../utils/validation");
 
 async function dashboard(req, res, next) {
   try {
-    const clients = await Client.listClientsForTrainer(req.user.id, {
-      limit: 5,
-      offset: 0,
-    });
+    const [clients, programs, assignments] = await Promise.all([
+      Client.listClientsForTrainer(req.user.id, {
+        limit: 200,
+        offset: 0,
+      }),
+      WorkoutProgram.listProgramsForTrainer(req.user.id, {
+        limit: 200,
+        offset: 0,
+      }),
+      Assignment.listAssignmentsForTrainer(req.user.id),
+    ]);
 
     return res.json({
       success: true,
@@ -14,11 +33,21 @@ async function dashboard(req, res, next) {
       data: {
         trainer: {
           id: req.user.id,
+          username: req.user.username,
           name: req.user.name,
           email: req.user.email,
           role: req.user.role,
+          weight_unit: req.user.weight_unit || "kg",
+          trainer_code: formatTrainerCode(
+            req.user.trainer_code || (await User.ensureTrainerCode(req.user.id)),
+          ),
         },
         clientCount: clients.length,
+        programCount: programs.length,
+        assignmentCount: assignments.length,
+        clients,
+        programs,
+        assignments,
       },
     });
   } catch (error) {
@@ -26,29 +55,81 @@ async function dashboard(req, res, next) {
   }
 }
 
+// Trainer creates a login for a client. Leave the password blank to have one
+// generated; the response includes it once so the trainer can pass it on.
 async function createClient(req, res, next) {
   try {
-    const { name, email, password } = req.body;
+    const name = String(req.body.name ?? "").trim();
+    const email = String(req.body.email ?? "").trim().toLowerCase();
+    const username = String(req.body.username ?? "").trim();
+    const typedPassword = String(req.body.password ?? "");
+    const password = typedPassword || generateTemporaryPassword();
 
-    if (!name || !email || !password) {
+    const fieldError =
+      checkName(name) ||
+      checkEmail(email) ||
+      (username ? checkUsername(username) : null) ||
+      checkPassword(password);
+    if (fieldError) {
+      return res.status(400).json({ success: false, message: fieldError });
+    }
+
+    if (await User.findByEmail(email)) {
       return res
-        .status(400)
-        .json({
-          success: false,
-          message: "Name, email, and password are required",
-        });
+        .status(409)
+        .json({ success: false, message: "An account with this email already exists" });
+    }
+    if (username && (await User.findByUsername(username))) {
+      return res
+        .status(409)
+        .json({ success: false, message: "That username is taken. Try another one" });
     }
 
     const client = await Client.createClient({
       name,
       email,
+      username,
       password: hashPassword(password),
       trainerId: req.user.id,
+      mustChangePassword: true,
     });
 
-    return res
-      .status(201)
-      .json({ success: true, message: "Client created", data: { client } });
+    return res.status(201).json({
+      success: true,
+      message: "Client account created",
+      data: {
+        client: {
+          id: client.id,
+          name: client.name,
+          email: client.email,
+          username: client.username,
+        },
+        // Shown once so the trainer can share it; never stored in plain text.
+        login: {
+          email: client.email,
+          password,
+          generated: !typedPassword,
+        },
+      },
+    });
+  } catch (error) {
+    if (error?.code === "ER_DUP_ENTRY") {
+      return res
+        .status(409)
+        .json({ success: false, message: "That email or username is already in use" });
+    }
+    next(error);
+  }
+}
+
+async function regenerateCode(req, res, next) {
+  try {
+    const code = await User.assignTrainerCode(req.user.id);
+    return res.json({
+      success: true,
+      message: "New trainer code created. The old code no longer works.",
+      data: { trainer_code: formatTrainerCode(code) },
+    });
   } catch (error) {
     next(error);
   }
@@ -130,8 +211,22 @@ async function deleteClient(req, res, next) {
   }
 }
 
+async function listSessions(req, res, next) {
+  try {
+    const sessions = await WorkoutSession.listSessionsForTrainer(req.user.id, {
+      clientId: req.query.client_id || null,
+      limit: Number(req.query.limit) || 50,
+    });
+    return res.json({ success: true, data: { sessions } });
+  } catch (error) {
+    next(error);
+  }
+}
+
 module.exports = {
   dashboard,
+  regenerateCode,
+  listSessions,
   createClient,
   listClients,
   getClient,

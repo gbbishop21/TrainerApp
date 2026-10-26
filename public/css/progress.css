@@ -1,0 +1,244 @@
+/* Progress tracker: body stats and personal-record charts (progress-tracker.js). */
+
+.progress-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.progress-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.progress-card h3 {
+  margin: 0;
+}
+
+.progress-card .section-header {
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.chip-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip-toggle i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.chip-toggle[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: rgba(79, 140, 255, 0.16);
+  color: var(--text);
+}
+
+.chip-toggle:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pr-exercise {
+  display: grid;
+  gap: 4px;
+  min-width: 200px;
+}
+
+.progress-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+.progress-stats > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.progress-stats strong {
+  font-size: 1.15rem;
+}
+
+.trend-down {
+  color: #8ef0cd;
+}
+
+.trend-up {
+  color: #9ec0ff;
+}
+
+/* Chart */
+
+.chart-wrap {
+  position: relative;
+}
+
+.line-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  background: #0d1a2d;
+  touch-action: pan-y;
+}
+
+.line-chart:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.chart-grid line {
+  stroke: rgba(255, 255, 255, 0.08);
+}
+
+.chart-axis text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+
+.chart-series {
+  fill: none;
+}
+
+.chart-series path {
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart-series circle {
+  fill: currentColor;
+  stroke: #0d1a2d;
+  stroke-width: 2;
+}
+
+.chart-guide {
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-dasharray: 4 4;
+}
+
+.chart-focus circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+
+.chart-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 8px;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 4px;
+  min-width: 160px;
+  max-width: 260px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: rgba(9, 20, 36, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+.tooltip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.tooltip-row i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.tooltip-new {
+  color: #fcd34d;
+  font-weight: 700;
+}
+
+.progress-entries summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.progress-entries .data-table {
+  margin-top: 8px;
+}
+
+.logged-prs {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.logged-prs li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.progress-forms {
+  margin-top: 20px;
+}
+
+.progress-forms h3 {
+  margin: 0;
+}
+
+@media (max-width: 1000px) {
+  .progress-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .chip-toggle {
+    min-height: 44px;
+  }
+
+  .pr-exercise {
+    min-width: 0;
+    width: 100%;
+  }
+}

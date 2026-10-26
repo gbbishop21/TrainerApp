@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Panel</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
+    <link rel="stylesheet" href="/css/admin.css" />
+  </head>
+  <body>
+    <main class="app-shell dashboard-shell">
+      <section class="hero-card">
+        <div>
+          <span class="pill pill-admin">Admin view</span>
+          <h1>Admin Control Center</h1>
+          <p>Oversee every trainer and client: manage accounts, review training content, and track how the platform is being used.</p>
+          <p id="admin-info" class="muted"></p>
+        </div>
+        <div class="auth-card">
+          <div class="section-header">
+            <h2>Platform</h2>
+            <button id="sign-out-btn" type="button" class="btn-secondary">Sign out</button>
+          </div>
+          <ul id="admin-summary"></ul>
+        </div>
+      </section>
+
+      <nav class="tab-bar" aria-label="Admin sections">
+        <button type="button" class="tab-btn active" data-tab="overview">Analytics</button>
+        <button type="button" class="tab-btn" data-tab="users">Users</button>
+        <button type="button" class="tab-btn" data-tab="programs">Programs</button>
+        <button type="button" class="tab-btn" data-tab="exercises">Exercises</button>
+        <button type="button" class="tab-btn" data-tab="activity">Workout log</button>
+      </nav>
+
+      <!-- Analytics -->
+      <section class="tab-panel" data-panel="overview">
+        <div class="section-header">
+          <h2 style="margin: 0">Platform analytics</h2>
+          <label class="header-actions">
+            <span class="muted small">Period</span>
+            <select id="period-select">
+              <option value="7">Last 7 days</option>
+              <option value="30" selected>Last 30 days</option>
+              <option value="90">Last 90 days</option>
+              <option value="365">Last 12 months</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="stat-tiles" class="stat-grid"></div>
+
+        <section class="grid-2">
+          <section class="card">
+            <h3 class="chart-title">Workouts logged per week</h3>
+            <p class="muted small chart-sub">Last 12 weeks, all clients</p>
+            <div id="chart-weekly-sessions" class="chart"></div>
+            <details class="table-toggle"><summary>Show data table</summary><div id="table-weekly"></div></details>
+          </section>
+          <section class="card">
+            <h3 class="chart-title">Volume lifted per week (kg)</h3>
+            <p class="muted small chart-sub">Weight × reps across every logged set</p>
+            <div id="chart-weekly-volume" class="chart"></div>
+          </section>
+        </section>
+
+        <section class="grid-2">
+          <section class="card">
+            <h3 class="chart-title">Most completed workouts</h3>
+            <p class="muted small chart-sub period-label"></p>
+            <div id="chart-top-workouts"></div>
+          </section>
+          <section class="card">
+            <h3 class="chart-title">Most logged exercises</h3>
+            <p class="muted small chart-sub period-label"></p>
+            <div id="table-top-exercises" class="table-wrap"></div>
+          </section>
+        </section>
+
+        <section class="card">
+          <div class="section-header">
+            <div>
+              <h3 class="chart-title">Strength trend</h3>
+              <p class="muted small chart-sub" style="margin: 0">One client's heaviest set per workout</p>
+            </div>
+            <div class="header-actions">
+              <select id="strength-exercise" aria-label="Exercise"></select>
+              <select id="strength-client" aria-label="Client"></select>
+            </div>
+          </div>
+          <div id="chart-strength" class="chart"></div>
+          <details class="table-toggle"><summary>Show data table</summary><div id="table-strength"></div></details>
+        </section>
+
+        <section class="grid-2">
+          <section class="card">
+            <h3 class="chart-title">Trainers</h3>
+            <p class="muted small chart-sub period-label"></p>
+            <div id="table-trainers" class="table-wrap"></div>
+          </section>
+          <section class="card">
+            <h3 class="chart-title">Most active clients</h3>
+            <p class="muted small chart-sub period-label"></p>
+            <div id="table-clients" class="table-wrap"></div>
+          </section>
+        </section>
+      </section>
+
+      <!-- Users -->
+      <section class="tab-panel" data-panel="users" hidden>
+        <section class="card">
+          <div class="section-header">
+            <h2>Users</h2>
+            <button type="button" id="new-user-btn" class="btn-primary-sm">+ New user</button>
+          </div>
+          <div class="library-filters">
+            <input type="search" id="user-search" placeholder="Search name, username, or email" />
+            <select id="user-role-filter">
+              <option value="">All roles</option>
+              <option value="client">Clients</option>
+              <option value="trainer">Trainers</option>
+              <option value="admin">Admins</option>
+            </select>
+          </div>
+          <div id="users-table" class="table-wrap"></div>
+        </section>
+
+        <section id="user-form-card" class="card" hidden>
+          <div class="section-header">
+            <h2 id="user-form-title">New user</h2>
+            <button type="button" id="cancel-user-form" class="btn-secondary">Cancel</button>
+          </div>
+          <form id="user-form" class="stack-form">
+            <input type="hidden" name="user_id" />
+            <div class="form-row">
+              <label>Name<input name="name" required /></label>
+              <label>Username<input name="username" placeholder="Required for trainers" /></label>
+              <label>Email<input type="email" name="email" required /></label>
+            </div>
+            <div class="form-row">
+              <label>Role
+                <select name="role">
+                  <option value="client">Client</option>
+                  <option value="trainer">Trainer</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </label>
+              <label data-field="trainer">Trainer<select name="trainer_id"></select></label>
+              <label data-field="password">Password<input type="password" name="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" /></label>
+              <label>Status
+                <select name="is_active">
+                  <option value="true">Active</option>
+                  <option value="false">Deactivated</option>
+                </select>
+              </label>
+            </div>
+            <button type="submit">Save user</button>
+          </form>
+        </section>
+
+        <section id="user-detail" class="card" hidden></section>
+      </section>
+
+      <!-- Programs -->
+      <section class="tab-panel" data-panel="programs" hidden>
+        <section class="card">
+          <div class="section-header">
+            <div>
+              <h2>Workout programs</h2>
+              <p class="muted small" style="margin: 4px 0 0">Programs are built by trainers. You can review, deactivate, transfer, or delete them.</p>
+            </div>
+          </div>
+          <div id="programs-table" class="table-wrap"></div>
+        </section>
+        <section id="program-detail" class="card" hidden></section>
+        <section class="card">
+          <h2>Assignments</h2>
+          <div id="assignments-table" class="table-wrap"></div>
+        </section>
+      </section>
+
+      <!-- Exercises -->
+      <section class="tab-panel" data-panel="exercises" hidden>
+        <section class="card">
+          <div class="section-header">
+            <div>
+              <h2>Exercises</h2>
+              <p class="muted small" style="margin: 4px 0 0">The built-in library plus exercises trainers have created. Deleting one removes it from every program that uses it.</p>
+            </div>
+            <span id="exercise-count" class="muted small"></span>
+          </div>
+          <div class="library-filters">
+            <input type="search" id="exercise-search" placeholder="Search exercises" />
+            <select id="exercise-source-filter">
+              <option value="">All sources</option>
+              <option value="library">Built-in library</option>
+              <option value="custom">Trainer-created</option>
+            </select>
+          </div>
+          <div id="exercises-table" class="table-wrap"></div>
+        </section>
+      </section>
+
+      <!-- Workout log -->
+      <section class="tab-panel" data-panel="activity" hidden>
+        <section class="card">
+          <div class="section-header">
+            <h2>Workout log</h2>
+            <div class="header-actions">
+              <select id="activity-trainer" aria-label="Trainer"></select>
+              <select id="activity-client" aria-label="Client"></select>
+            </div>
+          </div>
+          <div id="activity-list" class="stack"></div>
+        </section>
+      </section>
+    </main>
+
+    <div id="viz-tooltip" class="viz-tooltip" role="tooltip" hidden></div>
+
+    <script src="/js/dashboard-common.js"></script>
+    <script src="/js/admin-charts.js"></script>
+    <script src="/js/admin.js"></script>
+  </body>
+</html>

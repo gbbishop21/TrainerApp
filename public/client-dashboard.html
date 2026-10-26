@@ -5,26 +5,243 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Client Dashboard</title>
     <link rel="stylesheet" href="/css/styles.css" />
+    <link rel="stylesheet" href="/css/dashboard.css" />
+    <link rel="stylesheet" href="/css/client.css" />
+    <link rel="stylesheet" href="/css/feedback.css" />
+    <link rel="stylesheet" href="/css/progress.css" />
   </head>
-  <body>
-    <main class="app-shell">
-      <section class="hero-card">
-        <div>
-          <h1>Client Dashboard</h1>
-          <p>Review your workouts and progress log.</p>
-          <p id="client-info"></p>
+  <body class="client-app">
+    <main class="app-shell dashboard-shell">
+      <!-- Player card -->
+      <section class="player-card">
+        <div class="player-id">
+          <div id="avatar" class="avatar" aria-hidden="true"></div>
+          <div class="player-meta">
+            <p class="level-line"><span id="level-badge" class="level-badge">Lv 1</span> <span id="level-title">Rookie</span></p>
+            <h1 id="player-name">Welcome back</h1>
+            <div class="xp-bar" role="progressbar" aria-label="Experience toward next level" aria-valuemin="0" aria-valuemax="100" id="xp-bar">
+              <div id="xp-fill" class="xp-fill"></div>
+            </div>
+            <p id="xp-text" class="muted small"></p>
+          </div>
         </div>
-        <div class="auth-card">
-          <h2>Overview</h2>
-          <ul>
-            <li>Assigned workouts</li>
-            <li>Progress history</li>
-            <li>Upcoming sessions</li>
-          </ul>
+        <div id="player-stats" class="player-stats"></div>
+        <div class="player-actions">
+          <div id="coach-line" class="coach-line"></div>
+          <span id="unit-toggle"></span>
+          <div class="header-actions">
+            <button id="account-btn" type="button" class="btn-secondary">Account</button>
+            <button id="sign-out-btn" type="button" class="btn-secondary">Sign out</button>
+          </div>
         </div>
+      </section>
+
+      <!-- Join / change trainer -->
+      <section id="trainer-join" class="card join-card" hidden>
+        <div class="section-header">
+          <div>
+            <h2 id="join-title">Join your trainer</h2>
+            <p id="join-sub" class="muted small" style="margin: 4px 0 0">Enter the 6-character code your trainer gave you.</p>
+          </div>
+          <button type="button" id="join-cancel" class="btn-secondary" hidden>Cancel</button>
+        </div>
+        <form id="join-form" class="join-form">
+          <input name="trainer_code" id="join-code" placeholder="e.g. ABC-123" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" required aria-describedby="join-result" />
+          <button type="submit" id="join-submit" disabled>Join</button>
+        </form>
+        <p id="join-result" class="muted small" aria-live="polite"></p>
+      </section>
+
+      <!-- Step 1: program -->
+      <section class="card">
+        <div class="section-header">
+          <div>
+            <p class="step-label">Step 1</p>
+            <h2>Choose your program</h2>
+          </div>
+        </div>
+        <div id="program-deck" class="deck"></div>
+      </section>
+
+      <!-- Step 2: workout -->
+      <section id="workout-section" class="card" hidden>
+        <div class="section-header">
+          <div>
+            <p class="step-label">Step 2</p>
+            <h2>Pick today's workout</h2>
+            <p id="program-meta" class="muted small" style="margin: 4px 0 0"></p>
+          </div>
+        </div>
+        <div id="workout-deck" class="deck"></div>
+      </section>
+
+      <!-- Step 3: session board -->
+      <section id="session-board" class="card session-board" hidden>
+        <div class="section-header">
+          <div>
+            <p class="step-label">Step 3 · Tap a card to log it</p>
+            <h2 id="board-title"></h2>
+          </div>
+          <div class="header-actions board-controls">
+            <div class="mode-toggle" role="group" aria-label="Logging mode">
+              <button type="button" data-mode="simple">Simple</button>
+              <button type="button" data-mode="advanced">Advanced</button>
+            </div>
+            <input type="date" id="session-date" aria-label="Workout date" />
+          </div>
+        </div>
+        <p id="mode-hint" class="muted small"></p>
+
+        <div class="board-progress">
+          <div class="progress-track"><div id="board-progress-fill" class="progress-fill"></div></div>
+          <span id="board-progress-text" class="small"></span>
+        </div>
+
+        <div id="exercise-deck" class="exercise-deck"></div>
+
+        <div class="board-footer">
+          <label class="board-note"><span>How did the workout feel overall? <span class="muted">(optional)</span></span>
+            <textarea id="session-note" rows="2" placeholder="Energy, sleep, anything your trainer should know"></textarea>
+          </label>
+          <button type="button" id="finish-btn" class="finish-btn" disabled>Finish workout</button>
+        </div>
+      </section>
+
+      <!-- History -->
+      <section class="card">
+        <details id="history-details">
+          <summary><h2>Recent workouts</h2><span id="history-count" class="muted small"></span></summary>
+          <div id="client-sessions" class="stack" style="margin-top: 14px"></div>
+        </details>
+      </section>
+
+      <!-- Progress: body stats and personal records -->
+      <section class="card" id="progress">
+        <div class="section-header">
+          <div>
+            <h2>Progress</h2>
+            <p class="muted small">Your body stats and personal records. PRs update automatically from the sets you log in workouts.</p>
+          </div>
+        </div>
+        <div id="client-progress-tracker"></div>
+        <div class="progress-entry-grid">
+        <form id="current-weight-form" class="progress-entry-form stack-form">
+          <div>
+            <h3>Current bodyweight</h3>
+            <p class="muted small">Update your weight or change your goal whenever you like. Leave bodyweight blank to reuse your last entry.</p>
+          </div>
+          <div class="form-row">
+            <label><span>Bodyweight (<span data-unit-label>kg</span>)</span><input type="number" min="0" step="any" name="body_weight" /></label>
+            <label><span>Goal weight (<span data-unit-label>kg</span>)</span><input type="number" min="0" step="any" name="goal_weight" /></label>
+          </div>
+          <button type="submit">Save weight and goal</button>
+        </form>
+        <form id="bmi-form" class="progress-entry-form stack-form">
+          <div>
+            <h3>BMI calculator</h3>
+            <p class="muted small">Enter your height to estimate your body mass index.</p>
+          </div>
+          <div class="form-row">
+            <label><span>Weight (<span data-unit-label>kg</span>)</span><input id="bmi-weight" type="number" min="0" step="any" required /></label>
+            <label>Height (cm)<input id="bmi-height" type="number" min="1" step="any" required /></label>
+          </div>
+          <button type="submit">Calculate BMI</button>
+          <output id="bmi-result" class="bmi-result" aria-live="polite"></output>
+        </form>
+        </div>
+      </section>
+
+      <!-- Trophies -->
+      <section class="card">
+        <div class="section-header">
+          <h2>Trophy case</h2>
+          <span id="badge-count" class="muted small"></span>
+        </div>
+        <div id="badge-grid" class="badge-grid"></div>
       </section>
     </main>
 
+    <dialog id="exercise-dialog" class="exercise-dialog" aria-labelledby="dialog-title"></dialog>
+
+    <dialog id="feedback-dialog" class="feedback-dialog" aria-labelledby="feedback-title">
+      <form method="dialog" id="feedback-form">
+        <div class="dialog-head">
+          <div><h2 id="feedback-title">Feedback</h2><p id="feedback-subtitle" class="muted small"></p></div>
+          <button type="button" class="dialog-close" data-feedback-close aria-label="Close">×</button>
+        </div>
+        <div id="feedback-messages" class="feedback-messages"></div>
+        <textarea id="feedback-input" maxlength="2000" rows="3" placeholder="Write a message..." required></textarea>
+        <div class="dialog-actions"><button type="button" class="btn-link" data-feedback-close>Cancel</button><button type="submit" class="btn-secondary">Send</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="account-dialog" class="exercise-dialog account-dialog" aria-labelledby="account-title">
+      <div class="dialog-body">
+        <div class="dialog-head">
+          <div>
+            <h2 id="account-title">Your account</h2>
+            <p id="account-sub" class="muted small"></p>
+          </div>
+          <button type="button" class="dialog-close" data-account="close" aria-label="Close">×</button>
+        </div>
+
+        <form id="username-form" class="stack-form account-section">
+          <h3>Username</h3>
+          <label><span>New username <span class="muted">(currently <strong id="current-username"></strong>)</span></span>
+            <input name="username" required minlength="3" maxlength="30" pattern="@?[A-Za-z0-9._\-]{3,30}" title="3–30 characters: letters, numbers, dots, dashes, or underscores" autocomplete="username" />
+          </label>
+          <span class="field-hint">3–30 characters: letters, numbers, dots, dashes, or underscores. Saved in lowercase.</span>
+          <button type="submit">Save username</button>
+        </form>
+
+        <form id="password-form" class="stack-form account-section">
+          <h3 id="password-heading">Password</h3>
+          <label>Current password<input type="password" name="current_password" required autocomplete="current-password" /></label>
+          <label>New password<input type="password" name="new_password" required minlength="8" autocomplete="new-password" /></label>
+          <label>Confirm new password<input type="password" name="confirm_password" required minlength="8" autocomplete="new-password" /></label>
+          <span class="field-hint">At least 8 characters.</span>
+          <div class="dialog-actions">
+            <button type="button" class="btn-link" id="skip-password" data-account="skip" hidden>Skip for now</button>
+            <button type="submit">Update password</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <dialog id="body-checkin-dialog" class="exercise-dialog account-dialog" aria-labelledby="body-checkin-title">
+      <div class="dialog-body">
+        <div class="dialog-head">
+          <div>
+            <h2 id="body-checkin-title">Let’s update your goals</h2>
+            <p id="body-checkin-subtitle" class="muted small"></p>
+          </div>
+          <button type="button" class="dialog-close" data-body-checkin="close" aria-label="Close">×</button>
+        </div>
+        <form id="body-checkin-form" class="stack-form">
+          <div class="checkin-units" role="group" aria-label="Bodyweight unit">
+            <span class="muted small">Weight unit</span>
+            <button type="button" class="chip-toggle active" data-checkin-unit="lb" aria-pressed="true">lb</button>
+            <button type="button" class="chip-toggle" data-checkin-unit="kg" aria-pressed="false">kg</button>
+          </div>
+          <label><span>Current bodyweight (<span id="checkin-body-unit">lb</span>)</span><input type="number" name="body_weight" min="0" step="any" required /></label>
+          <label><span>Goal weight (<span id="checkin-goal-unit">lb</span>)</span><input type="number" name="goal_weight" min="0" step="any" required /></label>
+          <label>Date<input type="date" name="log_date" required /></label>
+          <div class="dialog-actions">
+            <button type="button" class="btn-link" data-body-checkin="later">Remind me later</button>
+            <button type="submit">Save check-in</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <div id="celebration" class="celebration" hidden role="dialog" aria-modal="true" aria-labelledby="celebration-title">
+      <div id="confetti" class="confetti" aria-hidden="true"></div>
+      <div class="celebration-card" id="celebration-card"></div>
+    </div>
+
+    <script src="/js/dashboard-common.js"></script>
+    <script src="/js/progress-tracker.js"></script>
+    <script src="/js/client-game.js"></script>
     <script src="/js/client-dashboard.js"></script>
   </body>
 </html>

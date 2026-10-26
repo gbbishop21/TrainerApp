@@ -1,36 +1,38 @@
 # Deployment Notes
 
-## Docker-first deployment
-
-For local development and repeatable environments, run the app with Docker Compose:
+## Local (Docker)
 
 ```bash
 docker compose up --build
 ```
 
-## Environment variables
+## Railway
 
-Set the following values before deploying:
+1. Add a **MySQL** service to the project.
+2. On the **app** service, add these variables:
 
-- PORT
-- JWT_SECRET
-- DB_HOST
-- DB_PORT
-- DB_USER
-- DB_PASSWORD
-- DB_NAME
+   | Variable | Value |
+   |---|---|
+   | `MYSQL_URL` | `${{MySQL.MYSQL_URL}}` (reference to the MySQL service) |
+   | `JWT_SECRET` | a long random string |
+   | `ADMIN_EMAIL` | the admin login email |
+   | `ADMIN_PASSWORD` | the admin login password (8+ characters) |
+   | `NODE_ENV` | `production` |
+
+   `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` also work instead of `MYSQL_URL`.
+3. Deploy. On startup the app waits for the database, creates any missing tables
+   from `database/schema.sql`, and creates the admin account if it doesn't exist.
+4. Check `https://<your-app>/health-check`. It should report `"database": "connected"`
+   and `"admin_accounts": 1`. If not, the response says why.
+
+### Locked out of the admin account?
+
+Set `ADMIN_RESET_PASSWORD=true` (with `ADMIN_EMAIL` / `ADMIN_PASSWORD`), redeploy,
+sign in, then **remove** `ADMIN_RESET_PASSWORD` so the password isn't reset on every start.
 
 ## Production checklist
 
-- Replace the development JWT secret with a strong secret.
-- Enable HTTPS in your hosting provider.
-- Add proper logging and monitoring.
+- Set a strong `JWT_SECRET` and `ADMIN_PASSWORD`; never use the defaults.
+- Serve over HTTPS (Railway does this by default).
 - Restrict CORS to trusted origins.
-- Use managed database storage or persistent Docker volumes for MySQL.
-- Override the Compose defaults before production.
-
-## Suggested start command
-
-```bash
-docker compose up --build
-```
+- Use persistent storage for MySQL (Railway's MySQL service is persistent).
