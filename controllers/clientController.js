@@ -45,6 +45,7 @@ async function dashboard(req, res, next) {
           email: req.user.email,
           role: req.user.role,
           weight_unit: req.user.weight_unit || "kg",
+          goal_weight_kg: req.user.goal_weight_kg === null ? null : Number(req.user.goal_weight_kg),
           must_change_password: Boolean(req.user.must_change_password),
         },
         trainer: await currentTrainer(req.user.trainer_id),
@@ -81,12 +82,18 @@ async function listProgress(req, res, next) {
 
 async function createProgress(req, res, next) {
   try {
-    const { log_date, weight_kg, body_fat_pct, notes } = req.body;
+    const { log_date, weight_kg, body_fat_pct, notes, goal_weight_kg } = req.body;
 
     if (!log_date) {
       return res
         .status(400)
         .json({ success: false, message: "log_date is required" });
+    }
+    if (goal_weight_kg !== undefined && goal_weight_kg !== null && goal_weight_kg !== "") {
+      const goalWeight = Number(goal_weight_kg);
+      if (!Number.isFinite(goalWeight) || goalWeight <= 0 || goalWeight > 1000) {
+        return res.status(400).json({ success: false, message: "Goal weight must be between 0 and 1000" });
+      }
     }
 
     const log = await ProgressLog.createProgressLog({
@@ -96,6 +103,9 @@ async function createProgress(req, res, next) {
       bodyFatPct: body_fat_pct,
       notes,
     });
+    if (goal_weight_kg !== undefined && goal_weight_kg !== null && goal_weight_kg !== "") {
+      await User.updateGoalWeight(req.user.id, Number(goal_weight_kg));
+    }
 
     return res
       .status(201)

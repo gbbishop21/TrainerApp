@@ -14,6 +14,11 @@ const {
   getClientFeedback,
   postClientFeedback,
 } = require("../controllers/feedbackController");
+const {
+  clientLifts,
+  createPersonalRecord,
+  deletePersonalRecord,
+} = require("../controllers/progressController");
 
 const router = express.Router();
 
@@ -26,6 +31,9 @@ router.get(
 );
 router.get("/progress", authenticate, requireRole("client"), listProgress);
 router.post("/progress", authenticate, requireRole("client"), createProgress);
+router.get("/prs", authenticate, requireRole("client"), clientLifts);
+router.post("/prs", authenticate, requireRole("client"), createPersonalRecord);
+router.delete("/prs/:id", authenticate, requireRole("client"), deletePersonalRecord);
 router.get("/sessions", authenticate, requireRole("client"), listSessions);
 router.post("/sessions", authenticate, requireRole("client"), createSession);
 router.post("/trainer", authenticate, requireRole("client"), joinTrainer);

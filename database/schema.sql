@@ -17,6 +17,7 @@ CREATE TABLE users (
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   must_change_password TINYINT(1) NOT NULL DEFAULT 0,
   weight_unit ENUM('kg', 'lb') NOT NULL DEFAULT 'kg',
+  goal_weight_kg DECIMAL(6,2) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -259,6 +260,25 @@ CREATE TABLE progress_logs (
   KEY idx_progress_logs_client (client_id),
   KEY idx_progress_logs_date (log_date),
   CONSTRAINT fk_progress_logs_client
+    FOREIGN KEY (client_id) REFERENCES users(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Lifts a client records by hand (e.g. a max-out day). PRs are also derived
+-- from logged workout sets, so this table only holds the extra entries.
+CREATE TABLE personal_records (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  client_id BIGINT UNSIGNED NOT NULL,
+  exercise_name VARCHAR(150) NOT NULL,
+  reps INT UNSIGNED NOT NULL,
+  weight_kg DECIMAL(6,2) NOT NULL,
+  record_date DATE NOT NULL,
+  notes VARCHAR(500) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_personal_records_client (client_id, record_date),
+  CONSTRAINT fk_personal_records_client
     FOREIGN KEY (client_id) REFERENCES users(id)
     ON DELETE CASCADE
     ON UPDATE CASCADE

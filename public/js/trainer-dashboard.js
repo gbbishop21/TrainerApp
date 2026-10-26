@@ -60,6 +60,9 @@ function showTab(name) {
   if (name === "activity") {
     loadActivity().catch((error) => showToast(error.message, true));
   }
+  if (name === "progress") {
+    loadClientProgress().catch((error) => showToast(error.message, true));
+  }
 }
 
 document.querySelectorAll(".tab-btn").forEach((button) => {
@@ -131,7 +134,7 @@ function renderClients() {
               <td>${escapeHtml(client.email)}</td>
               <td>${client.upcoming ? `<strong>${escapeHtml(client.upcoming.program_title || "Workout program")}</strong><div class="muted small">${escapeHtml((client.upcoming.status || "assigned").replace("_", " "))}</div>` : '<span class="muted">None scheduled</span>'}</td>
               <td>${client.latestSession ? formatDate(client.latestSession.session_date) : '<span class="muted">Not completed</span>'}</td>
-              <td><button type="button" class="btn-secondary" data-view-activity="${client.id}">View</button></td>
+              <td><button type="button" class="btn-secondary" data-view-progress="${client.id}" aria-label="View progress for ${escapeHtml(client.name)}">View</button></td>
             </tr>
           `,
         )
@@ -145,6 +148,11 @@ function renderClients() {
   const current = activitySelect.value;
   activitySelect.innerHTML = `<option value="">All clients</option>${options}`;
   activitySelect.value = current;
+
+  const progressSelect = $("progress-client-select");
+  const progressClient = progressSelect.value;
+  progressSelect.innerHTML = `<option value="">Choose a client</option>${options}`;
+  progressSelect.value = state.clients.some((client) => String(client.id) === progressClient) ? progressClient : "";
 
   const programFilter = $("program-client-filter");
   const selectedFilter = programFilter.value;
@@ -240,18 +248,16 @@ function renderMyPrograms() {
             <button type="button" class="btn-secondary" data-duplicate-program="${program.id}">Duplicate</button>
             <button type="button" class="btn-secondary" data-show-assign-dialog="${program.id}">Assign</button>
           </div>
-        </div>`,
+        </div>`
     )
     .join("");
 
   $("my-programs").innerHTML = `${cards || `<p class="muted">${clientId ? "No programs are assigned to this client." : "No programs yet."}</p>`}
     ${
-      clientId
-        ? ""
-        : `<button type="button" class="program-card program-card-new" data-new-program>
-            <strong>+ New program</strong>
-            <span class="muted small">Start from scratch</span>
-          </button>`
+      `<button type="button" class="program-card program-card-new" data-new-program>
+          <strong>+ New program</strong>
+          <span class="muted small">${clientId ? "Create and assign to this client" : "Start from scratch"}</span>
+        </button>`
     }`;
 }
 
@@ -353,7 +359,7 @@ $("my-programs").addEventListener("click", (event) => {
   }
   const duplicateId = event.target.closest("[data-duplicate-program]")?.dataset.duplicateProgram;
   if (duplicateId) {
-    duplicateOwnedProgram(Number(duplicateId));
+    duplicateOwnedProgram(Number(duplicateId), $("program-client-filter").value || null);
     return;
   }
   const card = event.target.closest("[data-select-program], [data-new-program]");
@@ -473,9 +479,16 @@ async function renameProgram(programId) {
   }
 }
 
-async function duplicateOwnedProgram(programId) {
+async function duplicateOwnedProgram(programId, clientId = null) {
   const source = state.programs.find((program) => program.id === programId);
   if (!source) return;
+  const sourceAssignment = clientId
+    ? state.assignments.find(
+        (assignment) =>
+          Number(assignment.workout_program_id) === programId &&
+          Number(assignment.client_id) === Number(clientId),
+      )
+    : null;
   const title = window.prompt("Name for the duplicated program", `Duplicate of ${source.title}`);
   if (!title) return;
   try {
@@ -483,13 +496,28 @@ async function duplicateOwnedProgram(programId) {
       method: "POST",
       body: JSON.stringify({ title }),
     });
+    if (sourceAssignment) {
+      await apiRequest(`/workouts/programs/${data.program.id}/assign`, {
+        method: "POST",
+        body: JSON.stringify({
+          client_id: Number(clientId),
+          due_date: sourceAssignment.due_date || null,
+          notes: sourceAssignment.notes || null,
+        }),
+      });
+    }
     state.selectedProgramId = data.program.id;
     await loadDashboard();
-    showToast("Program duplicated and ready to edit");
+    showToast(
+      sourceAssignment
+        ? "Program duplicated and reassigned to the filtered client"
+        : "Program duplicated and ready to edit",
+    );
     $("builder-card").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) {
     showToast(error.message, true);
   }
+
 }
 
 async function loadDashboard() {
@@ -517,11 +545,36 @@ async function loadDashboard() {
 }
 
 $("trainer-clients").addEventListener("click", (event) => {
-  const id = event.target.closest("[data-view-activity]")?.dataset.viewActivity;
+  const id = event.target.closest("[data-view-progress]")?.dataset.viewProgress;
   if (id) {
-    $("activity-client-select").value = id;
-    showTab("activity");
+    $("progress-client-select").value = id;
+    showTab("progress");
   }
+});
+
+/* ---------- Client progress ---------- */
+
+const clientProgressTracker = mountProgressTracker($("trainer-progress"), {
+  readOnly: true,
+  emptyText: "Choose a client to see their body stats and personal records.",
+  emptyBodyText: "This client hasn't logged any body stats yet.",
+  emptyPrText: "This client hasn't logged any weighted lifts yet.",
+});
+
+async function loadClientProgress() {
+  const id = $("progress-client-select").value;
+  if (!id) {
+    clientProgressTracker.update(null);
+    return;
+  }
+  const { data = {} } = await apiRequest(`/trainer/clients/${id}/progress`);
+  // Ignore a response for a client the coach has since switched away from.
+  if ($("progress-client-select").value !== id) return;
+  clientProgressTracker.update({ logs: data.logs || [], lifts: data.lifts || [] });
+}
+
+$("progress-client-select").addEventListener("change", () => {
+  loadClientProgress().catch((error) => showToast(error.message, true));
 });
 
 /* ---------- Client logins & trainer code ---------- */
@@ -907,7 +960,7 @@ async function addWorkout() {
   showToast("Workout added");
 }
 
-async function createProgramFromDashboard() {
+async function createProgramFromDashboard(clientId = $("program-client-filter").value || null) {
   const title = window.prompt("Program name");
   if (!title || !title.trim()) return;
 
@@ -921,8 +974,14 @@ async function createProgramFromDashboard() {
       method: "POST",
       body: JSON.stringify({ name: "Day 1" }),
     });
+    if (clientId) {
+      await apiRequest(`/workouts/programs/${data.program.id}/assign`, {
+        method: "POST",
+        body: JSON.stringify({ client_id: Number(clientId) }),
+      });
+    }
     await loadDashboard();
-    showToast("Program created with Day 1");
+    showToast(clientId ? "Program created and assigned to the client" : "Program created with Day 1");
   } catch (error) {
     showToast(error.message, true);
   }
@@ -1109,6 +1168,7 @@ const renderUnitToggle = mountUnitToggle($("unit-toggle"), () => {
   renderBuilder();
   renderSharedPrograms();
   renderActivity();
+  clientProgressTracker.render();
 });
 renderUnitLabels();
 

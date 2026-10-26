@@ -304,6 +304,11 @@ async function ensureTrainingSupport() {
         "ALTER TABLE users ADD COLUMN weight_unit ENUM('kg', 'lb') NOT NULL DEFAULT 'kg' AFTER is_active",
       );
     }
+    if (!(await columnExists(connection, "users", "goal_weight_kg"))) {
+      await connection.query(
+        "ALTER TABLE users ADD COLUMN goal_weight_kg DECIMAL(6,2) NULL AFTER weight_unit",
+      );
+    }
 
     // A copy of another trainer's shared program remembers where it came from,
     // so it can't be re-shared without the original creator's say.

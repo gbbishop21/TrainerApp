@@ -46,4 +46,53 @@ module.exports = [
   { name: "Burpee", category: "Conditioning", equipment: "Bodyweight", difficulty: "intermediate", description: "Squat, kick back to a plank, return and jump." },
   { name: "Rowing Machine", category: "Conditioning", equipment: "Machine", difficulty: "beginner", description: "Legs, then hips, then arms on the drive; reverse on the recovery." },
   { name: "Jump Rope", category: "Conditioning", equipment: "Jump Rope", difficulty: "beginner", description: "Light, quick bounces on the balls of the feet." },
+
+  // Additional lower body
+  { name: "Sumo Deadlift", category: "Lower Body", equipment: "Barbell", difficulty: "intermediate", description: "Wide stance deadlift with toes turned out and the bar close to the body." },
+  { name: "Trap Bar Deadlift", category: "Lower Body", equipment: "Trap Bar", difficulty: "beginner", description: "Stand inside the bar, brace, and drive through the floor." },
+  { name: "Good Morning", category: "Lower Body", equipment: "Barbell", difficulty: "intermediate", description: "Hinge at the hips with a braced spine and return by driving the hips forward." },
+  { name: "Step-Up", category: "Lower Body", equipment: "Dumbbell", difficulty: "beginner", description: "Drive through the elevated foot to stand on a box or bench." },
+  { name: "Reverse Lunge", category: "Lower Body", equipment: "Dumbbell", difficulty: "beginner", description: "Step back softly, lower under control, and drive through the front foot." },
+  { name: "Curtsy Lunge", category: "Lower Body", equipment: "Bodyweight", difficulty: "beginner", description: "Step one leg diagonally behind the other and lower with control." },
+  { name: "Cossack Squat", category: "Lower Body", equipment: "Bodyweight", difficulty: "intermediate", description: "Shift into one leg while extending the opposite leg to the side." },
+  { name: "Sissy Squat", category: "Lower Body", equipment: "Bodyweight", difficulty: "advanced", description: "Lean back slightly and bend the knees while keeping the hips extended." },
+  { name: "Glute Bridge", category: "Lower Body", equipment: "Bodyweight", difficulty: "beginner", description: "Drive the hips upward from the floor and squeeze the glutes." },
+  { name: "Cable Pull-Through", category: "Lower Body", equipment: "Cable", difficulty: "beginner", description: "Hinge back from a low cable and finish by squeezing the glutes." },
+  { name: "Seated Calf Raise", category: "Lower Body", equipment: "Machine", difficulty: "beginner", description: "Raise the heels through a full range with knees bent." },
+  { name: "Tibialis Raise", category: "Lower Body", equipment: "Bodyweight", difficulty: "beginner", description: "Lift the toes toward the shins while keeping the heels grounded." },
+
+  // Additional upper body push
+  { name: "Close-Grip Bench Press", category: "Upper Body Push", equipment: "Barbell", difficulty: "intermediate", description: "Use a narrower grip and press while keeping the elbows controlled." },
+  { name: "Dumbbell Chest Fly", category: "Upper Body Push", equipment: "Dumbbell", difficulty: "beginner", description: "Open the arms with a soft elbow bend and squeeze the chest to return." },
+  { name: "Cable Chest Fly", category: "Upper Body Push", equipment: "Cable", difficulty: "beginner", description: "Bring the cable handles together in front of the chest." },
+  { name: "Arnold Press", category: "Upper Body Push", equipment: "Dumbbell", difficulty: "intermediate", description: "Rotate dumbbells from a front-rack position to an overhead press." },
+  { name: "Push Press", category: "Upper Body Push", equipment: "Barbell", difficulty: "intermediate", description: "Use a shallow leg drive to press the bar overhead." },
+  { name: "Pike Push-Up", category: "Upper Body Push", equipment: "Bodyweight", difficulty: "intermediate", description: "From an inverted V position, lower the head toward the floor and press up." },
+  { name: "Handstand Push-Up", category: "Upper Body Push", equipment: "Bodyweight", difficulty: "advanced", description: "Press from an inverted position while maintaining a controlled range." },
+  { name: "Overhead Triceps Extension", category: "Upper Body Push", equipment: "Dumbbell", difficulty: "beginner", description: "Lower the weight behind the head and extend the elbows overhead." },
+  { name: "Skull Crusher", category: "Upper Body Push", equipment: "Barbell", difficulty: "intermediate", description: "Bend the elbows to lower the bar toward the forehead, then extend." },
+
+  // Additional upper body pull
+  { name: "Chin-Up", category: "Upper Body Pull", equipment: "Bodyweight", difficulty: "intermediate", description: "Use an underhand grip and pull the chest toward the bar." },
+  { name: "Inverted Row", category: "Upper Body Pull", equipment: "Bodyweight", difficulty: "beginner", description: "Pull the chest to a bar while keeping the body in a straight line." },
+  { name: "Chest-Supported Row", category: "Upper Body Pull", equipment: "Dumbbell", difficulty: "beginner", description: "Row from a supported chest position without swinging." },
+  { name: "Pendlay Row", category: "Upper Body Pull", equipment: "Barbell", difficulty: "advanced", description: "Pull the bar from the floor to the lower chest with a flat back." },
+  { name: "Straight-Arm Pulldown", category: "Upper Body Pull", equipment: "Cable", difficulty: "beginner", description: "Keep the arms nearly straight and pull the bar toward the thighs." },
+  { name: "Reverse Fly", category: "Upper Body Pull", equipment: "Dumbbell", difficulty: "beginner", description: "Hinge forward and raise the arms out to target the rear shoulders." },
+  { name: "Barbell Biceps Curl", category: "Upper Body Pull", equipment: "Barbell", difficulty: "beginner", description: "Curl the bar without swinging and lower under control." },
+  { name: "Hammer Curl", category: "Upper Body Pull", equipment: "Dumbbell", difficulty: "beginner", description: "Curl with a neutral grip and keep the elbows close to the sides." },
+
+  // Additional core and mobility
+  { name: "Side Plank", category: "Core", equipment: "Bodyweight", difficulty: "beginner", description: "Support on one forearm and the side of one foot while keeping the hips lifted." },
+  { name: "Dead Bug", category: "Core", equipment: "Bodyweight", difficulty: "beginner", description: "Move opposite arm and leg away from the floor while bracing the core." },
+  { name: "Bird Dog", category: "Core", equipment: "Bodyweight", difficulty: "beginner", description: "Extend opposite arm and leg while keeping the hips level." },
+  { name: "Ab Wheel Rollout", category: "Core", equipment: "Ab Wheel", difficulty: "advanced", description: "Roll forward under control while keeping the ribs down and core braced." },
+  { name: "Reverse Crunch", category: "Core", equipment: "Bodyweight", difficulty: "beginner", description: "Curl the hips off the floor without swinging the legs." },
+  { name: "Pallof Press", category: "Core", equipment: "Cable", difficulty: "beginner", description: "Resist rotation while pressing the cable straight ahead." },
+  { name: "Mountain Climber", category: "Conditioning", equipment: "Bodyweight", difficulty: "beginner", description: "From a plank, alternate driving the knees toward the chest." },
+  { name: "Box Jump", category: "Conditioning", equipment: "Plyo Box", difficulty: "intermediate", description: "Jump onto a stable box and land softly with control." },
+  { name: "Sled Push", category: "Conditioning", equipment: "Sled", difficulty: "intermediate", description: "Drive a weighted sled forward with short, powerful steps." },
+  { name: "Assault Bike", category: "Conditioning", equipment: "Machine", difficulty: "beginner", description: "Pedal and push-pull the handles at a sustainable or interval pace." },
+  { name: "Run", category: "Conditioning", equipment: "None", difficulty: "beginner", description: "Run at an assigned pace or distance while maintaining relaxed form." },
+  { name: "Cycling", category: "Conditioning", equipment: "Bike", difficulty: "beginner", description: "Ride at a steady cadence or follow an interval prescription." },
 ];

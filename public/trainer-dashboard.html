@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/css/styles.css" />
     <link rel="stylesheet" href="/css/dashboard.css" />
     <link rel="stylesheet" href="/css/feedback.css" />
+    <link rel="stylesheet" href="/css/progress.css" />
   </head>
   <body>
     <main class="app-shell dashboard-shell">
@@ -27,6 +28,7 @@
         <button type="button" class="tab-btn active" data-tab="clients">Clients</button>
         <button type="button" class="tab-btn" data-tab="programs">Programs</button>
         <button type="button" class="tab-btn" data-tab="library">Exercise library</button>
+        <button type="button" class="tab-btn" data-tab="progress">Client progress</button>
         <button type="button" class="tab-btn" data-tab="activity">Client activity</button>
         </div>
         <div class="code-card">
@@ -184,6 +186,23 @@
         </section>
       </section>
 
+      <!-- Client progress -->
+      <section class="tab-panel" data-panel="progress" hidden>
+        <section class="card">
+          <div class="section-header">
+            <div>
+              <h2>Client progress</h2>
+              <p class="muted small">Body stats and personal records from your clients' completed workout sets.</p>
+            </div>
+            <label class="header-actions">
+              <span class="muted small">Client</span>
+              <select id="progress-client-select"></select>
+            </label>
+          </div>
+        </section>
+        <div id="trainer-progress"></div>
+      </section>
+
       <!-- Activity -->
       <section class="tab-panel" data-panel="activity" hidden>
         <section class="card">
@@ -200,6 +219,7 @@
     </main>
 
     <script src="/js/dashboard-common.js"></script>
+    <script src="/js/progress-tracker.js"></script>
     <script src="/js/trainer-dashboard.js"></script>
   </body>
 </html>

@@ -14,6 +14,7 @@ const {
   getTrainerFeedback,
   postTrainerFeedback,
 } = require("../controllers/feedbackController");
+const { trainerClientProgress } = require("../controllers/progressController");
 
 const router = express.Router();
 
@@ -24,6 +25,7 @@ router.post("/clients", authenticate, requireRole("trainer"), createClient);
 router.get("/clients", authenticate, requireRole("trainer"), listClients);
 router.get("/clients/:id", authenticate, requireRole("trainer"), getClient);
 router.put("/clients/:id", authenticate, requireRole("trainer"), updateClient);
+router.get("/clients/:id/progress", authenticate, requireRole("trainer"), trainerClientProgress);
 router.delete(
   "/clients/:id",
   authenticate,

@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/css/dashboard.css" />
     <link rel="stylesheet" href="/css/client.css" />
     <link rel="stylesheet" href="/css/feedback.css" />
+    <link rel="stylesheet" href="/css/progress.css" />
   </head>
   <body class="client-app">
     <main class="app-shell dashboard-shell">
@@ -106,15 +107,6 @@
         </div>
       </section>
 
-      <!-- Trophies -->
-      <section class="card">
-        <div class="section-header">
-          <h2>Trophy case</h2>
-          <span id="badge-count" class="muted small"></span>
-        </div>
-        <div id="badge-grid" class="badge-grid"></div>
-      </section>
-
       <!-- History -->
       <section class="card">
         <details id="history-details">
@@ -123,23 +115,49 @@
         </details>
       </section>
 
-      <!-- Body stats -->
-      <section class="card">
-        <details>
-          <summary><h2>Body stats</h2><span class="muted small">Track body weight over time</span></summary>
-          <div class="grid-2" style="margin-top: 14px">
-            <div id="client-progress" class="stack"></div>
-            <form id="progress-form" class="stack-form">
-              <label>Date<input type="date" name="log_date" required /></label>
-              <div class="form-row">
-                <label><span>Body weight (<span data-unit-label>kg</span>)</span><input type="number" min="0" step="any" name="body_weight" /></label>
-                <label>Body fat %<input type="number" step="0.1" name="body_fat_pct" /></label>
-              </div>
-              <label>Notes<textarea name="notes" placeholder="Energy, soreness, wins, questions..."></textarea></label>
-              <button type="submit">Save</button>
-            </form>
+      <!-- Progress: body stats and personal records -->
+      <section class="card" id="progress">
+        <div class="section-header">
+          <div>
+            <h2>Progress</h2>
+            <p class="muted small">Your body stats and personal records. PRs update automatically from the sets you log in workouts.</p>
           </div>
-        </details>
+        </div>
+        <div id="client-progress-tracker"></div>
+        <div class="progress-entry-grid">
+        <form id="current-weight-form" class="progress-entry-form stack-form">
+          <div>
+            <h3>Current bodyweight</h3>
+            <p class="muted small">Update your weight or change your goal whenever you like. Leave bodyweight blank to reuse your last entry.</p>
+          </div>
+          <div class="form-row">
+            <label><span>Bodyweight (<span data-unit-label>kg</span>)</span><input type="number" min="0" step="any" name="body_weight" /></label>
+            <label><span>Goal weight (<span data-unit-label>kg</span>)</span><input type="number" min="0" step="any" name="goal_weight" /></label>
+          </div>
+          <button type="submit">Save weight and goal</button>
+        </form>
+        <form id="bmi-form" class="progress-entry-form stack-form">
+          <div>
+            <h3>BMI calculator</h3>
+            <p class="muted small">Enter your height to estimate your body mass index.</p>
+          </div>
+          <div class="form-row">
+            <label><span>Weight (<span data-unit-label>kg</span>)</span><input id="bmi-weight" type="number" min="0" step="any" required /></label>
+            <label>Height (cm)<input id="bmi-height" type="number" min="1" step="any" required /></label>
+          </div>
+          <button type="submit">Calculate BMI</button>
+          <output id="bmi-result" class="bmi-result" aria-live="polite"></output>
+        </form>
+        </div>
+      </section>
+
+      <!-- Trophies -->
+      <section class="card">
+        <div class="section-header">
+          <h2>Trophy case</h2>
+          <span id="badge-count" class="muted small"></span>
+        </div>
+        <div id="badge-grid" class="badge-grid"></div>
       </section>
     </main>
 
@@ -190,12 +208,39 @@
       </div>
     </dialog>
 
+    <dialog id="body-checkin-dialog" class="exercise-dialog account-dialog" aria-labelledby="body-checkin-title">
+      <div class="dialog-body">
+        <div class="dialog-head">
+          <div>
+            <h2 id="body-checkin-title">Let’s update your goals</h2>
+            <p id="body-checkin-subtitle" class="muted small"></p>
+          </div>
+          <button type="button" class="dialog-close" data-body-checkin="close" aria-label="Close">×</button>
+        </div>
+        <form id="body-checkin-form" class="stack-form">
+          <div class="checkin-units" role="group" aria-label="Bodyweight unit">
+            <span class="muted small">Weight unit</span>
+            <button type="button" class="chip-toggle active" data-checkin-unit="lb" aria-pressed="true">lb</button>
+            <button type="button" class="chip-toggle" data-checkin-unit="kg" aria-pressed="false">kg</button>
+          </div>
+          <label><span>Current bodyweight (<span id="checkin-body-unit">lb</span>)</span><input type="number" name="body_weight" min="0" step="any" required /></label>
+          <label><span>Goal weight (<span id="checkin-goal-unit">lb</span>)</span><input type="number" name="goal_weight" min="0" step="any" required /></label>
+          <label>Date<input type="date" name="log_date" required /></label>
+          <div class="dialog-actions">
+            <button type="button" class="btn-link" data-body-checkin="later">Remind me later</button>
+            <button type="submit">Save check-in</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
     <div id="celebration" class="celebration" hidden role="dialog" aria-modal="true" aria-labelledby="celebration-title">
       <div id="confetti" class="confetti" aria-hidden="true"></div>
       <div class="celebration-card" id="celebration-card"></div>
     </div>
 
     <script src="/js/dashboard-common.js"></script>
+    <script src="/js/progress-tracker.js"></script>
     <script src="/js/client-game.js"></script>
     <script src="/js/client-dashboard.js"></script>
   </body>

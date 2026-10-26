@@ -33,6 +33,20 @@ function checkUsername(username) {
   return null;
 }
 
+// A manually logged lift. Allows one day of slack on the date for timezone differences.
+function checkPersonalRecord({ exerciseName, reps, weightKg, recordDate, notes }) {
+  if (!exerciseName) return "Exercise is required";
+  if (exerciseName.length > 150) return "Exercise name must be 150 characters or fewer";
+  if (!Number.isInteger(reps) || reps < 1 || reps > 50) return "Reps must be a whole number from 1 to 50";
+  if (!Number.isFinite(weightKg) || weightKg <= 0 || weightKg > 1000) return "Weight must be greater than 0 and at most 1000 kg";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(recordDate || "") || Number.isNaN(Date.parse(recordDate))) {
+    return "Enter a valid date";
+  }
+  if (Date.parse(recordDate) > Date.now() + 24 * 60 * 60 * 1000) return "Date can't be in the future";
+  if (notes && notes.length > 500) return "Notes must be 500 characters or fewer";
+  return null;
+}
+
 // Readable temporary password for trainer-created accounts, e.g. "Kp7m-Qx3w-Rt9z".
 function generateTemporaryPassword() {
   const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
@@ -47,5 +61,6 @@ module.exports = {
   checkEmail,
   checkPassword,
   checkUsername,
+  checkPersonalRecord,
   generateTemporaryPassword,
 };

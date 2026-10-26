@@ -37,6 +37,14 @@ INSERT INTO progress_logs (client_id, log_date, weight_kg, body_fat_pct, notes) 
   (6, '2026-07-25', 74.80, 20.30, 'Baseline assessment'),
   (6, '2026-08-08', 73.90, 19.80, 'Finished the introductory cycle');
 
+INSERT INTO progress_logs (client_id, log_date, weight_kg, body_fat_pct, notes) VALUES
+  (4, '2026-08-15', 81.30, 24.90, 'Recovery and energy are trending up'),
+  (4, '2026-08-29', 80.90, 24.40, 'Consistent training and meal plan'),
+  (4, '2026-09-12', 80.60, 24.00, 'Waist measurement is down while strength is improving'),
+  (4, '2026-09-26', 80.40, 23.70, 'Maintained weight through a busy week'),
+  (4, '2026-10-10', 80.10, 23.30, 'Feeling leaner and stronger'),
+  (4, '2026-10-24', 79.80, 22.90, 'October check-in: steady progress');
+
 INSERT INTO workout_sessions (client_id, assignment_id, workout_id, workout_name, session_date, notes) VALUES
   (4, 2, 1, 'Workout A', '2026-08-04', 'Completed all planned exercises with steady pace'),
   (4, 2, 1, 'Workout A', '2026-08-11', 'Felt stronger on squats and finished without modifications');

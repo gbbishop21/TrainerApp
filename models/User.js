@@ -265,6 +265,10 @@ async function updateWeightUnit(userId, weightUnit) {
   return result.affectedRows > 0;
 }
 
+async function updateGoalWeight(userId, goalWeightKg) {
+  await query("UPDATE users SET goal_weight_kg = ? WHERE id = ?", [goalWeightKg, userId]);
+}
+
 // mustChange: true when someone other than the user picked this password.
 async function updatePasswordById(userId, passwordHash, { mustChange = false } = {}) {
   const [result] = await query(
@@ -292,6 +296,7 @@ module.exports = {
   updateUserById,
   updatePasswordById,
   updateWeightUnit,
+  updateGoalWeight,
   deleteUserById,
   normalizeUsername,
   buildFallbackUsername,

@@ -11,7 +11,9 @@ const state = {
   assignments: [],
   sessions: [],
   logs: [],
+  lifts: [],
   stats: null,
+  client: null,
   selectedAssignmentId: null,
   selectedWorkoutId: null,
   openExerciseId: null,
@@ -85,6 +87,22 @@ function isPersonalBest(item, entry) {
   return top !== null && best !== null && top > best;
 }
 
+function latestBodyweight() {
+  return [...state.logs]
+    .filter((log) => log.weight_kg !== null && log.weight_kg !== undefined && log.weight_kg !== "")
+    .sort((a, b) => String(b.log_date).localeCompare(String(a.log_date)))[0];
+}
+
+function reachedBodyweightGoal(previousWeightKg, currentWeightKg, goalWeightKg) {
+  const previous = Number(previousWeightKg);
+  const current = Number(currentWeightKg);
+  const goal = Number(goalWeightKg);
+  if (![current, goal].every(Number.isFinite) || goal <= 0) return false;
+  if (Math.abs(current - goal) < 0.01) return !Number.isFinite(previous) || Math.abs(previous - goal) >= 0.01;
+  if (!Number.isFinite(previous) || Math.abs(previous - goal) < 0.01) return false;
+  return previous > goal ? current <= goal : current >= goal;
+}
+
 /* ---------- Player card ---------- */
 
 function renderPlayer() {
@@ -146,7 +164,6 @@ function renderPrograms() {
             <span class="muted small">Coach ${escapeHtml(assignment.trainer_name || assignment.trainer_username || "-")}</span>
             <span class="muted small">${assignment.workouts.length} workout(s) · ${percent}% explored</span>
           </div>
-          <button type="button" class="btn-secondary feedback-open-btn" data-feedback-assignment="${assignment.id}">Feedback</button>
         </div>`;
     })
     .join("");
@@ -586,8 +603,8 @@ function launchConfetti() {
 function celebrate({ workout, earned, exercisesDone, total, levelUp, level, personalBests, newBadges }) {
   const perfect = exercisesDone === total;
   $("celebration-card").innerHTML = `
-    <div class="celebration-emoji" aria-hidden="true">${levelUp ? "🚀" : perfect ? "🏆" : "🎉"}</div>
-    <h2 id="celebration-title">${levelUp ? `Level up! You're now level ${level.level}` : perfect ? "Perfect workout!" : "Workout complete!"}</h2>
+    <div class="celebration-emoji" aria-hidden="true">${personalBests.length ? "🏆" : levelUp ? "🚀" : perfect ? "🏆" : "🎉"}</div>
+    <h2 id="celebration-title">${personalBests.length ? "Congratulations on your new PR!" : levelUp ? `Level up! You're now level ${level.level}` : perfect ? "Perfect workout!" : "Workout complete!"}</h2>
     <p class="muted">${escapeHtml(workout.name)} · ${exercisesDone}/${total} exercises</p>
     <div class="xp-earned">+${earned} XP</div>
     <div class="xp-bar"><div class="xp-fill" style="width:${Math.round(level.progress * 100)}%"></div></div>
@@ -608,6 +625,17 @@ function celebrate({ workout, earned, exercisesDone, total, levelUp, level, pers
     }
     <button type="button" class="done-btn" id="celebration-close">Keep it up!</button>`;
 
+  $("celebration").hidden = false;
+  launchConfetti();
+  $("celebration-close").focus();
+}
+
+function celebrateBodyweightGoal(goalWeightKg) {
+  $("celebration-card").innerHTML = `
+    <div class="celebration-emoji" aria-hidden="true">🎯</div>
+    <h2 id="celebration-title">Congratulations!</h2>
+    <p class="muted">You reached your bodyweight goal of ${escapeHtml(formatWeight(goalWeightKg))}.</p>
+    <button type="button" class="done-btn" id="celebration-close">Keep it up!</button>`;
   $("celebration").hidden = false;
   launchConfetti();
   $("celebration-close").focus();
@@ -656,44 +684,85 @@ function renderHistory() {
   $("client-sessions").innerHTML = renderSessionCards(state.sessions);
 }
 
+/* ---------- Progress: body stats and personal records ---------- */
+
+const progressTracker = mountProgressTracker($("client-progress-tracker"), {
+  emptyBodyText: "Log your body weight below to start your chart.",
+  emptyPrText: "Finish a workout with weights to start tracking your records.",
+});
+
 function renderProgress() {
-  $("client-progress").innerHTML = state.logs.length
-    ? state.logs
-        .map(
-          (log) => `
-            <article class="mini-card">
-              <div class="section-header" style="margin-bottom: 4px">
-                <strong>${escapeHtml(formatDate(log.log_date))}</strong>
-                <span class="pill pill-green">${log.weight_kg === null ? "–" : escapeHtml(formatWeight(log.weight_kg))}</span>
-              </div>
-              ${log.body_fat_pct !== null ? `<p class="muted small">Body fat ${escapeHtml(log.body_fat_pct)}%</p>` : ""}
-              ${log.notes ? `<p class="muted small">${escapeHtml(log.notes)}</p>` : ""}
-            </article>`,
-        )
-        .join("")
-    : '<p class="muted">No entries yet.</p>';
+  progressTracker.update({ logs: state.logs, lifts: state.lifts });
+
+  const latestLog = [...state.logs]
+    .filter((log) => log.weight_kg !== null && log.weight_kg !== undefined && log.weight_kg !== "")
+    .sort((a, b) => String(b.log_date).localeCompare(String(a.log_date)))[0];
+  const currentWeight = $("current-weight-form").body_weight;
+  currentWeight.value = latestLog ? toDisplayWeight(latestLog.weight_kg) : "";
+  $("current-weight-form").goal_weight.value = state.client?.goal_weight_kg
+    ? toDisplayWeight(state.client.goal_weight_kg)
+    : "";
+  $("bmi-weight").value = currentWeight.value;
+  $("bmi-weight").dispatchEvent(new Event("input"));
 }
 
-$("progress-form").addEventListener("submit", async (event) => {
+$("current-weight-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target;
+  const previousWeightKg = latestBodyweight()?.weight_kg;
+  const currentWeightKg = form.body_weight.value
+    ? fromDisplayWeight(form.body_weight.value)
+    : previousWeightKg;
+  const goalWeightKg = form.goal_weight.value
+    ? fromDisplayWeight(form.goal_weight.value)
+    : state.client?.goal_weight_kg;
+  if (currentWeightKg === null || currentWeightKg === undefined || currentWeightKg === "") {
+    showToast("Enter a bodyweight before saving your first entry", true);
+    return;
+  }
+  if (goalWeightKg === null || goalWeightKg <= 0) {
+    showToast("Enter a goal weight to continue", true);
+    return;
+  }
   try {
     await apiRequest("/client/progress", {
       method: "POST",
       body: JSON.stringify({
-        log_date: form.log_date.value,
-        weight_kg: fromDisplayWeight(form.body_weight.value) || null,
-        body_fat_pct: form.body_fat_pct.value || null,
-        notes: form.notes.value,
+        log_date: todayIso(),
+        weight_kg: currentWeightKg,
+        goal_weight_kg: goalWeightKg,
+        body_fat_pct: null,
+        notes: "Current bodyweight update",
       }),
     });
-    form.reset();
-    showToast("Saved");
+    showToast("Current weight saved");
     await loadDashboard();
+    if (reachedBodyweightGoal(previousWeightKg, currentWeightKg, goalWeightKg)) {
+      celebrateBodyweightGoal(goalWeightKg);
+    }
   } catch (error) {
     showToast(error.message, true);
   }
 });
+
+$("bmi-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const weight = fromDisplayWeight($("bmi-weight").value);
+  const heightCm = Number($("bmi-height").value);
+  if (!weight || !heightCm) {
+    $("bmi-result").textContent = "Enter your weight and height to calculate BMI.";
+    return;
+  }
+  const bmi = weight / ((heightCm / 100) ** 2);
+  const category = bmi < 18.5 ? "Underweight" : bmi < 25 ? "Healthy range" : bmi < 30 ? "Overweight" : "Obesity range";
+  $("bmi-result").innerHTML = `<strong>${bmi.toFixed(1)}</strong><span>${category}</span>`;
+});
+
+for (const input of [$("bmi-weight"), $("bmi-height")]) {
+  input.addEventListener("input", () => {
+    if ($("bmi-result").textContent) $("bmi-result").textContent = "";
+  });
+}
 
 /* ---------- Units ---------- */
 
@@ -807,12 +876,17 @@ $("join-form").addEventListener("submit", async (event) => {
 /* ---------- Startup ---------- */
 
 async function loadDashboard() {
-  const { data = {} } = await apiRequest("/client/dashboard");
+  const [{ data = {} }, prsResult] = await Promise.all([
+    apiRequest("/client/dashboard"),
+    apiRequest("/client/prs"),
+  ]);
   state.assignments = data.assignments || [];
   state.sessions = data.sessions || [];
   state.logs = data.logs || [];
+  state.lifts = prsResult.data?.lifts || [];
   state.stats = data.stats;
   state.trainer = data.trainer || null;
+  state.client = data.client || null;
 
   if (data.client?.weight_unit && data.client.weight_unit !== getWeightUnit()) {
     setStoredWeightUnit(data.client.weight_unit);
@@ -830,6 +904,7 @@ async function loadDashboard() {
   renderPlayer();
   renderTrainerLink();
   maybePromptPasswordChange(data.client);
+  maybePromptBodyCheckin();
   renderPrograms();
   renderWorkouts();
   renderBoard();
@@ -950,6 +1025,136 @@ function maybePromptPasswordChange(client) {
     openAccount({ firstLogin: true });
   }
 }
+
+const bodyCheckinDialog = $("body-checkin-dialog");
+const bodyCheckinSkipKey = `trainerapp:skip-body-checkin:${user.id}`;
+let checkinUnit = "lb";
+
+function currentMonthKey() {
+  return todayIso().slice(0, 7);
+}
+
+function shouldPromptBodyCheckin() {
+    const latestLog = [...state.logs]
+      .filter((log) => log.weight_kg !== null && log.weight_kg !== undefined && log.weight_kg !== "")
+      .sort((a, b) => String(b.log_date).localeCompare(String(a.log_date)))[0];
+    if (!state.client?.goal_weight_kg || !latestLog) return true;
+    return String(latestLog.log_date).slice(0, 7) !== currentMonthKey();
+  }
+
+function maybePromptBodyCheckin() {
+    if (!bodyCheckinDialog || bodyCheckinDialog.open || $("account-dialog").open || !shouldPromptBodyCheckin()) return;
+    let skipped = false;
+    try {
+      skipped = sessionStorage.getItem(bodyCheckinSkipKey) === currentMonthKey();
+    } catch {
+      // Continue without a session-level dismissal in private browsing.
+    }
+    if (skipped) return;
+
+    const latestLog = [...state.logs]
+      .filter((log) => log.weight_kg !== null && log.weight_kg !== undefined && log.weight_kg !== "")
+      .sort((a, b) => String(b.log_date).localeCompare(String(a.log_date)))[0];
+    const firstCheckin = !latestLog || !state.client?.goal_weight_kg;
+    $("body-checkin-title").textContent = firstCheckin ? "Set your bodyweight goals" : "Monthly bodyweight check-in";
+    $("body-checkin-subtitle").textContent = firstCheckin
+      ? "Add your current bodyweight and goal weight so your progress can be tracked."
+      : "Please enter your current bodyweight to keep your progress up to date.";
+    const form = $("body-checkin-form");
+    form.body_weight.value = latestLog ? displayCheckinWeight(latestLog.weight_kg) : "";
+    form.goal_weight.value = state.client.goal_weight_kg ? displayCheckinWeight(state.client.goal_weight_kg) : "";
+    form.log_date.value = todayIso();
+    bodyCheckinDialog.showModal();
+    form.body_weight.focus();
+}
+
+function displayCheckinWeight(weightKg) {
+  return checkinUnit === "lb" ? Math.round((Number(weightKg) / KG_PER_LB) * 10) / 10 : Number(weightKg);
+}
+
+function checkinWeightToKg(value) {
+  const numericValue = Number(value);
+  return checkinUnit === "lb" ? numericValue * KG_PER_LB : numericValue;
+}
+
+bodyCheckinDialog.addEventListener("click", (event) => {
+  const action = event.target.closest("[data-body-checkin]")?.dataset.bodyCheckin;
+  if (!action) return;
+  event.preventDefault();
+  if (action === "later") {
+    try {
+      sessionStorage.setItem(bodyCheckinSkipKey, currentMonthKey());
+    } catch {
+      // Continue without a session-level dismissal in private browsing.
+    }
+  }
+  closeBodyCheckin();
+});
+
+document.querySelector('[data-body-checkin="later"]')?.addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  try {
+    sessionStorage.setItem(bodyCheckinSkipKey, currentMonthKey());
+  } catch {
+    // Continue without a session-level dismissal in private browsing.
+  }
+  closeBodyCheckin();
+});
+
+bodyCheckinDialog.addEventListener("click", (event) => {
+  const unit = event.target.closest("[data-checkin-unit]")?.dataset.checkinUnit;
+  if (!unit || unit === checkinUnit) return;
+  const form = $("body-checkin-form");
+  const currentWeight = form.body_weight.value;
+  const goalWeight = form.goal_weight.value;
+  checkinUnit = unit;
+  document.querySelectorAll("[data-checkin-unit]").forEach((button) => {
+    const active = button.dataset.checkinUnit === checkinUnit;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  $("checkin-body-unit").textContent = unit;
+  $("checkin-goal-unit").textContent = unit;
+  form.body_weight.value = currentWeight ? displayCheckinWeight(checkinWeightToKg(currentWeight)) : "";
+  form.goal_weight.value = goalWeight ? displayCheckinWeight(checkinWeightToKg(goalWeight)) : "";
+});
+
+$("body-checkin-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const button = form.querySelector('button[type="submit"]');
+    const previousWeightKg = latestBodyweight()?.weight_kg;
+    const currentWeightKg = checkinWeightToKg(form.body_weight.value);
+    const goalWeightKg = checkinWeightToKg(form.goal_weight.value);
+    button.disabled = true;
+    try {
+      await apiRequest("/client/progress", {
+        method: "POST",
+        body: JSON.stringify({
+          log_date: form.log_date.value,
+          weight_kg: currentWeightKg,
+          goal_weight_kg: goalWeightKg,
+          body_fat_pct: null,
+          notes: "Bodyweight check-in",
+        }),
+      });
+      closeBodyCheckin();
+      showToast("Bodyweight and goal saved");
+      await loadDashboard();
+      if (reachedBodyweightGoal(previousWeightKg, currentWeightKg, goalWeightKg)) {
+        celebrateBodyweightGoal(goalWeightKg);
+      }
+    } catch (error) {
+      showToast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  $("account-dialog").addEventListener("close", () => {
+    window.setTimeout(maybePromptBodyCheckin, 0);
+  });
 
 $("sign-out-btn").addEventListener("click", () => {
   try {
