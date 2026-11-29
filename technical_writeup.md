@@ -26,7 +26,7 @@ This document describes the current state of the application (backend-focused), 
   - `PORT` — server port (default 3002)
   - `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` — MySQL connection (see [config/database.js](config/database.js)).
   - `JWT_SECRET` — JWT signing secret (falls back to `dev-secret`).
-  - `ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME` — used by server bootstrap to create a default admin user if none exists.
+  - `ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME` — used by server bootstrap to create the admin user if it doesn't exist. No admin is created unless both `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set; there is no built-in default login.
 
 ## Database
 
@@ -176,9 +176,9 @@ DB_USER=root
 DB_PASSWORD=
 DB_NAME=trainer_management
 JWT_SECRET=replace-with-strong-secret
-ADMIN_EMAIL=admin@example.com
+ADMIN_EMAIL=you@yourdomain.com
 ADMIN_USERNAME=admin
-ADMIN_PASSWORD=ChangeMe123
+ADMIN_PASSWORD=replace-with-strong-password
 ADMIN_NAME=System Admin
 ```
 

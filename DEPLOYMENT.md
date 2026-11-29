@@ -22,6 +22,7 @@ docker compose up --build
    `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` also work instead of `MYSQL_URL`.
 3. Deploy. On startup the app waits for the database, creates any missing tables
    from `database/schema.sql`, and creates the admin account if it doesn't exist.
+   Without `ADMIN_EMAIL` and `ADMIN_PASSWORD` no admin is created; there is no default login.
 4. Check `https://<your-app>/health-check`. It should report `"database": "connected"`
    and `"admin_accounts": 1`. If not, the response says why.
 

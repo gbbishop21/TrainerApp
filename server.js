@@ -17,17 +17,18 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, "public")));
-// Default admin account. Created on first start; set ADMIN_EMAIL and
-// ADMIN_PASSWORD in the environment to choose its login. The password is only
-// overwritten when ADMIN_RESET_PASSWORD=true, or when the stored hash is not a
-// real bcrypt hash (e.g. the placeholder in database/seed.sql).
+// Admin account from the environment. Created on start only when both
+// ADMIN_EMAIL and ADMIN_PASSWORD are set; there is no built-in login. The
+// password is only overwritten when ADMIN_RESET_PASSWORD=true, or when the
+// stored hash is not a real bcrypt hash (e.g. the placeholder in database/seed.sql).
 async function initializeDefaultAdmin() {
-  const adminEmail = (process.env.ADMIN_EMAIL || "admin@example.com").trim().toLowerCase();
-  const adminPassword = process.env.ADMIN_PASSWORD || "ChangeMe123";
+  const adminEmail = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD || "";
   const adminUsername = process.env.ADMIN_USERNAME || "admin";
 
-  if (!process.env.ADMIN_PASSWORD) {
-    console.warn("ADMIN_PASSWORD is not set; the default admin uses the built-in default password. Set ADMIN_PASSWORD in production.");
+  if (!adminEmail || !adminPassword) {
+    console.log("ADMIN_EMAIL / ADMIN_PASSWORD not set; skipping admin account setup.");
+    return;
   }
 
   const existing = await User.findByEmail(adminEmail);
