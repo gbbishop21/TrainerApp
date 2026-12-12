@@ -13,7 +13,22 @@ const app = express();
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 3002;
 
-app.use(cors());
+// Behind a hosting proxy (Railway), req.ip must come from X-Forwarded-For so
+// the login rate limit counts real visitors, not the proxy. TRUST_PROXY
+// overrides the default (1 proxy hop in production, none otherwise).
+const trustProxy = process.env.TRUST_PROXY ?? (process.env.NODE_ENV === "production" ? "1" : "false");
+app.set("trust proxy", /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy === "true");
+
+// The dashboards are served from this same server, so the browser needs no
+// CORS permission. Other sites are only allowed when listed in CORS_ORIGINS
+// (comma-separated, e.g. "https://admin.example.com").
+const corsOrigins = (process.env.CORS_ORIGINS || "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+if (corsOrigins.length) {
+  app.use(cors({ origin: corsOrigins, credentials: true }));
+}
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, "public")));
@@ -59,7 +74,7 @@ async function initializeDefaultAdmin() {
 }
 
 if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) {
-  console.warn("JWT_SECRET is not set; sign-in tokens use an insecure default. Set JWT_SECRET in production.");
+  console.warn("JWT_SECRET is not set; using a random secret for this run, so everyone is signed out when the server restarts. Set JWT_SECRET in production.");
 }
 
 // Database first (tables, columns, data fixes), then the admin account.

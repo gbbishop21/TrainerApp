@@ -9,6 +9,20 @@ function createResponse() {
   return {
     statusCode: 200,
     body: null,
+    cookies: {},
+    headers: {},
+    cookie(name, value, options) {
+      this.cookies[name] = { value, options };
+      return this;
+    },
+    clearCookie(name) {
+      this.cookies[name] = { value: "", cleared: true };
+      return this;
+    },
+    set(name, value) {
+      this.headers[name] = value;
+      return this;
+    },
     status(code) {
       this.statusCode = code;
       return this;
@@ -20,8 +34,8 @@ function createResponse() {
   };
 }
 
-function createRequest(body) {
-  return { body };
+function createRequest(body, ip = "127.0.0.1") {
+  return { body, ip };
 }
 
 const originalMethods = {
@@ -141,4 +155,64 @@ test("register links a client to the named trainer and login returns username", 
 
   assert.equal(loginResponse.statusCode, 200);
   assert.equal(loginResponse.body.data.user.username, "client-33");
+});
+
+test("login puts the token in an httpOnly cookie, not in the response body", async () => {
+  User.findByEmail = async (email) => ({
+    id: 44,
+    username: "cookie-client",
+    name: "Cookie Client",
+    email,
+    role: "client",
+    is_admin: 0,
+    is_active: 1,
+    password: hashPassword("secret123"),
+  });
+
+  const response = createResponse();
+  await authController.login(
+    createRequest({ email: "cookie@example.com", password: "secret123" }, "10.0.0.1"),
+    response,
+    () => {},
+  );
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.data.token, undefined);
+  const cookie = response.cookies.trainerapp_token;
+  assert.ok(cookie?.value, "expected a sign-in cookie");
+  assert.equal(cookie.options.httpOnly, true);
+  assert.equal(cookie.options.sameSite, "strict");
+});
+
+test("login blocks an account after 10 failed attempts from one address", async () => {
+  User.findByEmail = async (email) => ({
+    id: 55,
+    email,
+    role: "client",
+    is_active: 1,
+    password: hashPassword("correct-password"),
+  });
+  const attempt = async (password) => {
+    const response = createResponse();
+    await authController.login(
+      createRequest({ email: "limited@example.com", password }, "10.0.0.2"),
+      response,
+      () => {},
+    );
+    return response;
+  };
+
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal((await attempt("wrong-password")).statusCode, 401);
+  }
+  const blocked = await attempt("correct-password");
+  assert.equal(blocked.statusCode, 429);
+  assert.ok(Number(blocked.headers["Retry-After"]) > 0);
+});
+
+test("logout clears the sign-in cookie", () => {
+  const response = createResponse();
+  authController.logout({}, response);
+  assert.equal(response.cookies.trainerapp_token.cleared, true);
+  assert.equal(response.body.success, true);
 });

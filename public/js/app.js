@@ -91,7 +91,8 @@ loginForm?.addEventListener("submit", async (event) => {
       throw new Error(result.message || `Login failed (status ${response.status})`);
     }
 
-    localStorage.setItem("token", result.data.token);
+    // The sign-in token arrives as an httpOnly cookie; only profile details are kept here.
+    localStorage.removeItem("token");
     localStorage.setItem("user", JSON.stringify(result.data.user));
 
     if (result.data.user.is_admin || result.data.user.role === "admin") {
@@ -138,7 +139,7 @@ registerForm?.addEventListener("submit", async (event) => {
       throw new Error(result.message || "Registration failed");
     }
 
-    localStorage.setItem("token", result.data.token);
+    localStorage.removeItem("token");
     localStorage.setItem("user", JSON.stringify(result.data.user));
 
     message.textContent = "Account created. Redirecting...";

@@ -5,6 +5,7 @@ const WorkoutProgramExercise = require("../models/WorkoutProgramExercise");
 const WorkoutSession = require("../models/WorkoutSession");
 const User = require("../models/User");
 const { checkProgressLog } = require("../utils/validation");
+<<<<<<< Updated upstream
 
 // Blank form fields arrive as "" or null; anything else must parse as a number.
 function optionalNumber(value) {
@@ -14,6 +15,8 @@ function optionalNumber(value) {
 function roundTo2(value) {
   return value === null ? null : Math.round(value * 100) / 100;
 }
+=======
+>>>>>>> Stashed changes
 
 async function enrichAssignmentsWithWorkouts(assignments) {
   return Promise.all(
@@ -92,6 +95,7 @@ async function listProgress(req, res, next) {
 
 async function createProgress(req, res, next) {
   try {
+<<<<<<< Updated upstream
     const entry = {
       logDate: req.body.log_date,
       weightKg: optionalNumber(req.body.weight_kg),
@@ -102,15 +106,37 @@ async function createProgress(req, res, next) {
     const error = checkProgressLog(entry);
     if (error) {
       return res.status(400).json({ success: false, message: error });
+=======
+    const { log_date, weight_kg, body_fat_pct, notes, goal_weight_kg } = req.body;
+
+    const weightKg = parseLoggedNumber(weight_kg);
+    const bodyFatPct = parseLoggedNumber(body_fat_pct);
+    const invalid = checkProgressLog({ logDate: String(log_date ?? "").trim(), weightKg, bodyFatPct });
+    if (invalid) {
+      return res.status(400).json({ success: false, message: invalid });
+    }
+    if (goal_weight_kg !== undefined && goal_weight_kg !== null && goal_weight_kg !== "") {
+      const goalWeight = Number(goal_weight_kg);
+      if (!Number.isFinite(goalWeight) || goalWeight <= 0 || goalWeight > 1000) {
+        return res.status(400).json({ success: false, message: "Goal weight must be between 0 and 1000" });
+      }
+>>>>>>> Stashed changes
     }
 
     // Values arrive converted from lb, so round to the column's two decimals.
     const log = await ProgressLog.createProgressLog({
       clientId: req.user.id,
+<<<<<<< Updated upstream
       logDate: entry.logDate,
       weightKg: roundTo2(entry.weightKg),
       bodyFatPct: roundTo2(entry.bodyFatPct),
       notes: entry.notes,
+=======
+      logDate: String(log_date).trim(),
+      weightKg,
+      bodyFatPct,
+      notes,
+>>>>>>> Stashed changes
     });
     if (entry.goalWeightKg !== null) {
       await User.updateGoalWeight(req.user.id, roundTo2(entry.goalWeightKg));

@@ -194,6 +194,10 @@
   gap: 8px;
 }
 
+.pr-entry-form {
+  grid-column: 1 / -1;
+}
+
 .progress-entry-form h3 {
   margin: 0;
   font-size: 1rem;
@@ -937,10 +941,12 @@ details[open] > summary::before {
 
 @media (max-width: 1000px) {
   .player-card {
-    grid-template-columns: 1fr;
+    /* minmax(0, …) lets the column shrink to the screen instead of its content */
+    grid-template-columns: minmax(0, 1fr);
   }
   .player-actions {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-start;
   }
@@ -951,7 +957,11 @@ details[open] > summary::before {
     padding: 20px;
   }
   .player-stats {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .stat-chip {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .board-footer {
     grid-template-columns: 1fr;

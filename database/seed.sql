@@ -2,11 +2,11 @@ USE trainer_management;
 
 INSERT INTO users (username, name, email, password, role, trainer_id, is_admin, is_active) VALUES
   ('admin', 'System Admin', 'admin@example.com', '$2a$10$dummyhashforseed', 'admin', NULL, 1, 1),
-  ('alextrainer', 'Alex Trainer', 'alex@example.com', '$2a$10$dummyhashforseed', 'trainer', NULL, 0, 1),
-  ('jamieclient', 'Jamie Client', 'jamie@example.com', '$2a$10$dummyhashforseed', 'client', 2, 0, 1),
-  ('morganclient', 'Morgan Lee', 'morgan@example.com', '$2a$10$dummyhashforseed', 'client', 2, 0, 1),
-  ('taylorclient', 'Taylor Brooks', 'taylor@example.com', '$2a$10$dummyhashforseed', 'client', 2, 0, 1),
-  ('rileyclient', 'Riley Patel', 'riley@example.com', '$2a$10$dummyhashforseed', 'client', 2, 0, 1);
+  ('alextrainer', 'Alex Trainer', 'alex@example.com', '$2a$10$vNjzQDma072ekm7D66UD8uSNS0CRy9zARLu4GAh1sL1ju98aFPMQu', 'trainer', NULL, 0, 1),
+  ('jamieclient', 'Jamie Client', 'jamie@example.com', '$2a$10$vNjzQDma072ekm7D66UD8uSNS0CRy9zARLu4GAh1sL1ju98aFPMQu', 'client', 2, 0, 1),
+  ('morganclient', 'Morgan Lee', 'morgan@example.com', '$2a$10$vNjzQDma072ekm7D66UD8uSNS0CRy9zARLu4GAh1sL1ju98aFPMQu', 'client', 2, 0, 1),
+  ('taylorclient', 'Taylor Brooks', 'taylor@example.com', '$2a$10$vNjzQDma072ekm7D66UD8uSNS0CRy9zARLu4GAh1sL1ju98aFPMQu', 'client', 2, 0, 1),
+  ('rileyclient', 'Riley Patel', 'riley@example.com', '$2a$10$vNjzQDma072ekm7D66UD8uSNS0CRy9zARLu4GAh1sL1ju98aFPMQu', 'client', 2, 0, 1);
 
 INSERT INTO exercises (name, description, category, equipment, difficulty, created_by) VALUES
   ('Squat', 'Barbell squat', 'Lower Body', 'Barbell', 'intermediate', 2),
@@ -49,13 +49,13 @@ INSERT INTO workout_sessions (client_id, assignment_id, workout_id, workout_name
   (4, 2, 1, 'Workout A', '2026-08-04', 'Completed all planned exercises with steady pace'),
   (4, 2, 1, 'Workout A', '2026-08-11', 'Felt stronger on squats and finished without modifications');
 
-INSERT INTO workout_completion_logs
-  (assignment_id, workout_program_exercise_id, completed_by, status, completed_at, notes)
+INSERT INTO workout_session_exercises
+  (session_id, program_exercise_id, exercise_name, target_sets, target_reps, note)
 VALUES
-  (2, 1, 4, 'completed', '2026-08-04 18:15:00', 'Completed 3 sets of 10 squats'),
-  (2, 2, 4, 'completed', '2026-08-04 18:25:00', 'Completed 3 sets of 12 push ups'),
-  (2, 1, 4, 'completed', '2026-08-11 18:10:00', 'Completed 3 sets of 10 squats with improved depth'),
-  (2, 2, 4, 'completed', '2026-08-11 18:20:00', 'Completed 3 sets of 12 push ups');
+  (1, 1, 'Squat', 3, '10', 'Completed 3 sets of 10 squats'),
+  (1, 2, 'Push Up', 3, '12', 'Completed 3 sets of 12 push ups'),
+  (2, 1, 'Squat', 3, '10', 'Completed 3 sets of 10 squats with improved depth'),
+  (2, 2, 'Push Up', 3, '12', 'Completed 3 sets of 12 push ups');
 
 INSERT INTO feedback (assignment_id, author_id, message, is_read, created_at) VALUES
   (2, 4, 'The workouts are going well. I completed both sessions this week and am feeling more confident with my squat form.', 0, '2026-08-11 18:35:00'),

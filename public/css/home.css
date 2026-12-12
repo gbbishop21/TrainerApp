@@ -536,6 +536,10 @@ html {
 
 .site-footer a {
   color: var(--muted);
+  /* keep footer links a comfortable touch target (at least 44px tall) */
+  display: inline-block;
+  min-height: 44px;
+  line-height: 44px;
 }
 
 /* ---------- Keyframes ---------- */

@@ -4,7 +4,7 @@ const { query } = require("../config/database");
 async function listSessionLiftsForClient(clientId) {
   const [rows] = await query(
     `SELECT wss.id, DATE_FORMAT(ws.session_date, '%Y-%m-%d') AS date, wss.exercise_name,
-            wss.reps, wss.weight_kg
+            wss.reps, wss.target_reps, wss.weight_kg
      FROM workout_session_sets wss
      JOIN workout_sessions ws ON ws.id = wss.session_id
      WHERE ws.client_id = ? AND wss.reps > 0 AND wss.weight_kg > 0

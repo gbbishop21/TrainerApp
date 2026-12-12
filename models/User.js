@@ -167,24 +167,6 @@ async function findTrainerByCode(code) {
 
 /* ---------- Listing & updates ---------- */
 
-async function listUsers({ search = "", role = null, limit = 20, offset = 0 } = {}) {
-  const searchPattern = `%${search}%`;
-  let sql =
-    "SELECT id, username, name, email, role, trainer_id, is_admin, is_active, created_at, updated_at FROM users WHERE (name LIKE ? OR email LIKE ? OR username LIKE ?)";
-  const params = [searchPattern, searchPattern, searchPattern];
-
-  if (role) {
-    sql += " AND role = ?";
-    params.push(role);
-  }
-
-  sql += " ORDER BY created_at DESC LIMIT ? OFFSET ?";
-  params.push(Number(limit), Number(offset));
-
-  const [rows] = await query(sql, params);
-  return rows;
-}
-
 // Admin directory: every user with their trainer and activity counts.
 async function listUsersWithStats({ search = "", role = null } = {}) {
   const searchPattern = `%${search}%`;
@@ -291,7 +273,6 @@ module.exports = {
   assignTrainerCode,
   ensureTrainerCode,
   findTrainerByCode,
-  listUsers,
   listUsersWithStats,
   updateUserById,
   updatePasswordById,

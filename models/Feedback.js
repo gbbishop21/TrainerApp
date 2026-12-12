@@ -35,21 +35,8 @@ async function markReadForAssignment(assignmentId, readerId) {
   return result.affectedRows;
 }
 
-async function countUnreadForTrainer(trainerId) {
-  const [rows] = await query(
-    `SELECT COUNT(*) AS unread_count
-     FROM feedback f
-     JOIN client_workout_assignments cwa ON cwa.id = f.assignment_id
-     JOIN users client ON client.id = cwa.client_id
-     WHERE client.trainer_id = ? AND f.author_id <> ? AND f.is_read = 0`,
-    [trainerId, trainerId],
-  );
-  return Number(rows[0]?.unread_count || 0);
-}
-
 module.exports = {
   listForAssignment,
   create,
   markReadForAssignment,
-  countUnreadForTrainer,
 };

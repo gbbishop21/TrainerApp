@@ -1,6 +1,7 @@
 const user = JSON.parse(localStorage.getItem("user") || "{}");
 
-if (!localStorage.getItem("token") || !user.id || user.role !== "trainer") {
+// Page guard for convenience only; the server checks the sign-in cookie on every request.
+if (!user.id || user.role !== "trainer") {
   window.location.href = "/";
 }
 

@@ -6,6 +6,7 @@ const {
   lookupTrainerCode,
   register,
   login,
+  logout,
   updatePreferences,
 } = require("../controllers/authController");
 
@@ -14,6 +15,7 @@ const router = express.Router();
 router.post("/register", register);
 router.get("/trainer-code/:code", lookupTrainerCode);
 router.post("/login", login);
+router.post("/logout", logout);
 
 // Signing in is POST-only. A GET here means someone opened the URL directly
 // or a redirect (e.g. http -> https) turned the POST into a GET.
