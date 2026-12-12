@@ -1,141 +1,173 @@
 # Technical Writeup — Trainer Management System
 
-The current state of the application: runtime, database, API, authentication, frontend, testing and deployment. For a section-by-section explanation of the code, see [CODE_WALKTHROUGH.md](CODE_WALKTHROUGH.md).
+This document describes the current state of the application (backend-focused), covering runtime, database, API surface, models, authentication, deployment, and known gaps.
 
 ## Project overview
 
-- Node.js + Express backend; static HTML/CSS/JS frontend served from `public/` (no framework, no build step).
-- MySQL via `mysql2/promise` with a connection pool. There is **no in-memory fallback**: if the database is unreachable, requests fail with an error.
-- Three roles: `trainer`, `client`, `admin`.
-- Layered structure: `routes/` (URL + access rules) → `controllers/` (validation and business rules) → `models/` (parameterized SQL).
+- Node.js + Express backend with lightweight frontend assets served from `/public`.
+- Role-based system with three primary roles: `trainer`, `client`, and `admin`.
+- Uses MySQL via `mysql2` when available; code contains in-memory fallbacks for some user operations when DB is unavailable.
 
 ## Important files
 
-| File | Purpose |
-|---|---|
-| [server.js](server.js) | Builds the Express app: trust-proxy and CORS settings, body parsing, static files, database bootstrap, default admin, routes, 404 and error handler |
-| [config/database.js](config/database.js) | Connection settings (`MYSQL_URL` or `DB_*`), pool, and `bootstrapDatabase()`, which creates and upgrades the schema on startup |
-| [middleware/auth.js](middleware/auth.js) | `authenticate` (cookie or Bearer token, CSRF guard, reloads the user) and `requireRole(...)` |
-| [middleware/errorHandler.js](middleware/errorHandler.js) | Maps errors to safe JSON responses |
-| [utils/jwt.js](utils/jwt.js) | Signs and verifies 8-hour tokens |
-| [utils/authCookie.js](utils/authCookie.js) | Sets, clears and reads the httpOnly sign-in cookie |
-| [utils/rateLimit.js](utils/rateLimit.js) | In-memory limiter for failed sign-ins |
-| [utils/password.js](utils/password.js) | bcrypt hashing (cost 10) |
-| [utils/validation.js](utils/validation.js) | Shared input rules |
-| [utils/trainerCode.js](utils/trainerCode.js) | 6-character trainer join codes |
-| [database/schema.sql](database/schema.sql) | All table definitions |
-| [database/exerciseLibrary.js](database/exerciseLibrary.js) | Built-in exercises seeded at startup |
+- [server.js](server.js) — app bootstrap, static files, DB init, default admin bootstrap, and router mounting.
+- [config/database.js](config/database.js) — MySQL connection pool, DB config defaults, `ensureUserTableSupport()` helper that creates/patches `users` table.
+- [routes/index.js](routes/index.js) — top-level route mounting and `/health` quick-check.
+- [middleware/auth.js](middleware/auth.js) — JWT verification and role requirement helpers.
+- [utils/jwt.js](utils/jwt.js) — `signToken()` / `verifyToken()` using `process.env.JWT_SECRET` or `dev-secret`.
+- [utils/password.js](utils/password.js) — password hashing and comparison (bcryptjs present in dependencies).
+- Models: [models/User.js](models/User.js), [models/WorkoutProgram.js](models/WorkoutProgram.js), plus other model files under `models/` used by controllers.
+- Controllers: `controllers/` contains auth, trainer, client, health, and other controllers that implement route logic.
 
-## Runtime and environment
+## Runtime & environment
 
-<<<<<<< Updated upstream
 - Entrypoint: `server.js` (also exported as module for testing). Default port `3002` (override with `PORT`).
 - Environment variables used (defaults visible in code):
   - `PORT` — server port (default 3002)
   - `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` — MySQL connection (see [config/database.js](config/database.js)).
   - `JWT_SECRET` — JWT signing secret (falls back to `dev-secret`).
   - `ADMIN_EMAIL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME` — used by server bootstrap to create the admin user if it doesn't exist. No admin is created unless both `ADMIN_EMAIL` and `ADMIN_PASSWORD` are set; there is no built-in default login.
-=======
-Entrypoint: `server.js` (exports `app`; it only listens when run directly). Default port `3002`.
-
-| Variable | Default | Notes |
-|---|---|---|
-| `PORT` | `3002` | |
-| `MYSQL_URL` / `DB_URL` / `DATABASE_URL` | — | `mysql://user:pass@host:port/db`; takes priority over `DB_*` |
-| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | `localhost`, `3306`, `root`, empty, `trainer_management` | Railway's `MYSQLHOST`-style variables are also read |
-| `JWT_SECRET` | `dev-secret` in development; **a random per-process secret in production** | Set it in production, otherwise every restart signs everyone out |
-| `NODE_ENV` | — | `production` makes the cookie `Secure` and changes the defaults above |
-| `CORS_ORIGINS` | unset (CORS closed) | Comma-separated list of other sites allowed to call the API |
-| `TRUST_PROXY` | `1` in production, off otherwise | Lets `req.ip` come from `X-Forwarded-For` behind a proxy |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_USERNAME`, `ADMIN_NAME` | `admin@example.com`, `ChangeMe123`, `admin`, `System Admin` | The default admin account, created on first start |
-| `ADMIN_RESET_PASSWORD` | — | `true` resets the admin password to `ADMIN_PASSWORD` on startup |
->>>>>>> Stashed changes
 
 ## Database
 
-`bootstrapDatabase()` runs on every start, in order:
+- Primary DB: MySQL (via `mysql2/promise`) using a connection pool.
+- Default DB config (from `config/database.js`):
+  - host: `localhost`
+  - port: `3306`
+  - user: `root`
+  - database: `trainer_management`
+  - connectionLimit: 10
 
-1. `waitForDatabase` — retries `SELECT 1` (15 tries, 2 s apart).
-2. `ensureSchema` — runs every `CREATE TABLE` from `schema.sql` as `CREATE TABLE IF NOT EXISTS`.
-3. `ensureUserTableSupport`, `ensureTrainingSupport`, `ensureTrainerCodes` — add columns missing from older databases, migrate old data, seed the exercise library, and give trainers join codes.
+- `ensureUserTableSupport()` will create a `users` table if missing and will add columns/indexes (`is_admin`, `is_active`, `username` and a unique username index) as needed. The created `users` table schema includes fields:
+  - `id`, `username`, `name`, `email`, `password`, `role` (enum: `trainer|client|admin`), `trainer_id`, `is_admin`, `is_active`, timestamps and appropriate keys/foreign key to `users(id)` for `trainer_id`.
 
-All steps are idempotent. Docker's MySQL also runs `schema.sql` and `seed.sql` the first time its volume is created.
+- Other DB tables referenced in models/controllers (expected, not all code shown here):
+  - `workout_programs`
+  - `workout_program_exercises`
+  - `assignments`
+  - `progress_logs`
 
-Tables: `users`, `exercises`, `workout_programs`, `program_workouts`, `workout_program_exercises`, `client_workout_assignments`, `feedback`, `workout_sessions`, `workout_session_exercises`, `workout_session_sets`, `progress_logs`, `personal_records`.
+Note: Several model modules expect these tables and perform SQL queries (see `models/WorkoutProgram.js`, `models/Assignment.js`, `models/ProgressLog.js`, etc.).
 
-> The unused placeholder tables `workout_program_comments`, `assignment_comments`, `workout_completion_logs` and `subscriptions` were removed from `schema.sql`. Databases created earlier may still contain them; nothing reads or writes them, so they can be dropped by hand.
+## Models and data access patterns
 
-## Authentication and authorization
+- `models/User.js` — full CRUD for users, normalizes usernames, transactional-like checks for duplicate emails/usernames, and falls back to an in-memory `memoryUsers` array if DB queries fail.
+- `models/WorkoutProgram.js` — program listing and admin/trainer-scoped create/update/delete; helper `createPlanWithExercises()` attaches exercises and optionally assigns program to a client.
+- Many models call `query()` from `config/database.js` and expect SQL tables to exist. Where DB query fails, some models provide safe in-memory behavior for local development.
 
-- **Sign-in:** `POST /auth/login` or `POST /auth/register` sets an **httpOnly, SameSite=Strict cookie** (`trainerapp_token`, `Secure` in production) holding an 8-hour JWT. The token is **not** in the response body, so page scripts never see it.
-- **Requests:** the browser sends the cookie automatically. `authenticate` also accepts `Authorization: Bearer <token>` for API tools.
-- **CSRF guard:** with cookie auth, any request that changes data must be `Content-Type: application/json`. A cross-site HTML form can't send that, and SameSite=Strict already stops the cookie being sent from other sites.
-- **Every request reloads the user** from the database, so deactivation or deletion takes effect immediately.
-- **Roles:** `requireRole(...)` returns 403 for the wrong role. Admin is `role = 'admin'` (the legacy `is_admin` flag is kept in sync).
-- **Rate limit:** 10 failed sign-ins per email+IP and 50 per IP per 15 minutes, then 429 with `Retry-After`.
-- **Sign-out:** `POST /auth/logout` clears the cookie.
-- **Passwords:** bcrypt, minimum 8 characters. Accounts whose password was set by a trainer or admin get `must_change_password`, and the client dashboard prompts them to change it.
+## Authentication & authorization
 
-## API surface
+- Authentication: JWT bearer tokens. `utils/jwt.js` signs tokens with `JWT_SECRET` and sets `expiresIn: '8h'`.
+- Passwords: hashed using `bcryptjs` through `utils/password.js`.
+- Middleware `authenticate` extracts `Authorization: Bearer <token>`, verifies the token, loads user record via `User.findById()`, and attaches `req.user` with an effective role.
+- `requireRole(...)` middleware enforces role-based access for routes (e.g., `requireRole('trainer')`).
 
-| Prefix | Access | Endpoints |
-|---|---|---|
-| `/health` | public | Server is up |
-| `/health-check` | public | Database reachable + number of active admins |
-| `/auth` | public / signed in | `POST /register`, `POST /login`, `POST /logout`, `GET /trainer-code/:code`, `PUT /preferences`, `PUT /password`, `PUT /username` |
-| `/trainer` | trainer | `GET /dashboard`, `POST /code`, `GET /sessions`, client CRUD (`/clients`, `/clients/:id`), `GET /clients/:id/progress`, `GET/POST /assignments/:id/feedback` |
-| `/workouts` | trainer | program CRUD, `POST /programs/:id/duplicate`, workout CRUD and duplicate, exercise add/update/remove, `POST /programs/:id/workouts/:workoutId/exercises/reorder`, `POST /programs/:id/assign`, `GET /assignments`, `PUT /programs/:id/sharing`, `GET /shared-programs`, `GET /shared-programs/:id`, `POST /shared-programs/:id/duplicate` |
-| `/exercises` | trainer | library CRUD (built-in + own custom) |
-| `/client` | client | `GET /dashboard`, `GET /assignments`, `GET/POST /progress`, `GET/POST /prs`, `DELETE /prs/:id`, `GET/POST /sessions`, `POST /trainer`, `GET /stats`, `GET/POST /assignments/:id/feedback` |
-| `/admin` | admin | `GET /dashboard`, `GET /analytics`, `GET /analytics/strength`, user CRUD + `PUT /users/:id/password`, programs (view, activate/deactivate, transfer, delete), assignments (view, status/due date, delete), exercises (view, delete), sessions (view, delete) |
+## API surface (routes -> controllers)
 
-Admin logic lives in [controllers/adminController.js](controllers/adminController.js); [routes/admin.js](routes/admin.js) only wires the URLs.
+Core mounted routes (see [routes/index.js](routes/index.js)):
 
-**Personal records** (`GET /client/prs`, and the `lifts` in `GET /trainer/clients/:id/progress`) combine weighted sets from logged workouts (`source: "session"`) with lifts the client entered by hand (`source: "logged"`).
+- Public/unauthenticated
+  - `GET /health` — lightweight status JSON (in router root).
+  - `GET /health-check` — hits DB `SELECT 1` via `controllers/healthController.health`.
 
-Response shape: `{ "success": true, "message"?: "...", "data": { ... } }`, or `{ "success": false, "message": "..." }` on errors.
+- Auth
+  - `POST /auth/register` — `controllers/authController.register` (clients/trainers only; trainer registration requires `username` and client registration requires `trainer_username`).
+  - `POST /auth/login` — `controllers/authController.login` (returns JWT and user data).
 
-## Frontend
+- Protected (requires JWT)
+  - `GET /protected/dashboard` — demo protected endpoint requiring `trainer` or `client`.
 
-- `public/index.html` + `public/js/app.js` — landing page, login and registration (live trainer-code lookup, invite links `/?code=ABC-123`).
-- `public/trainer-dashboard.html` + `trainer-dashboard.js` — clients, assignments and feedback, program builder (drag-and-drop reorder, inline exercise search with automatic custom exercises), sharing library, exercise library, activity, client progress.
-- `public/client-dashboard.html` + `client-dashboard.js` + `client-game.js` — program → workout → exercise logging (simple or advanced mode, drafts kept in `localStorage`), XP, levels, streaks and badges, feedback, body weight, BMI, "Log a lift" PR form.
-- `public/admin.html` + `admin.js` + `admin-charts.js` — analytics charts, user directory, content moderation, workout log.
-- Shared: `dashboard-common.js` (`apiRequest`, `escapeHtml`, weight-unit conversion, toasts, session cards) and `progress-tracker.js` (body-weight and PR charts).
-- `localStorage` holds only the user's profile (for display and page guards) and per-device drafts. **The sign-in token is never stored there.**
+- Trainer routes (`/trainer`) — protected, trainer-only
+  - `GET /trainer/dashboard` — trainer dashboard summary.
+  - CRUD for clients: `POST /trainer/clients`, `GET /trainer/clients`, `GET /trainer/clients/:id`, `PUT /trainer/clients/:id`, `DELETE /trainer/clients/:id`.
+
+- Client routes (`/client`) — protected, client-only
+  - `GET /client/dashboard` — client dashboard summary with assignments and progress.
+  - `GET /client/assignments` — list assigned programs.
+  - `GET /client/progress` — list progress logs.
+  - `POST /client/progress` — create a progress log.
+
+- Workouts (`/workouts`) and exercises (`/exercises`) — controllers and models exist (e.g., `WorkoutProgram`, `WorkoutProgramExercise`) with endpoints for listing/creating programs, attaching exercises, assigning entire programs to clients, and duplicating programs or individual workouts. `POST /workouts/programs/:id/duplicate` creates an independent editable program, `POST /workouts/programs/:id/workouts/:workoutId/duplicate` duplicates a workout into the current or another program owned by the trainer, and `POST /workouts/programs/:id/assign` assigns the entire program to a selected client. Newly duplicated programs are refreshed into the trainer's program list automatically.
+- The trainer program dashboard can create a program with an initial `Day 1` workout, keeps workout tools hidden until a program is selected, and allows individual workouts to be collapsed while editing.
+- Exercises are added directly inside each workout card, and a `+ Add another workout/day` action appears at the bottom of the selected program.
+- Each workout uses a predictive exercise search field backed by the trainer's exercise library. If the entered name is not already present, it is automatically saved as a custom trainer exercise before being added to the workout.
+- The program list no longer has a top-level Create Program button; a New program card remains available in the list. Existing exercises can be changed and their targets edited directly in the workout table, and exercises can be dragged to reorder them within a workout.
+- Program assignments now support trainer-client feedback threads. Clients and trainers can read oldest-first conversations and send messages; trainer access is restricted to clients linked to that trainer, unread client messages are badged on assignment rows, and opening a thread marks messages from the other participant as read.
+
+- Admin (`/admin`) — admin routes are mounted but some CRUD endpoints are incomplete or only partially implemented; the frontend expects a broader admin API surface (see README `Product plan` and `API contract`).
+
+## Frontend / Static assets
+
+- `public/` contains minimal client-side pages: `index.html`, `client-dashboard.html`, `trainer-dashboard.html`, `admin.html` and static JS under `public/js`.
+- The server serves static assets using `express.static(path.join(__dirname, 'public'))`.
+
+## Docker & development
+
+- `docker-compose.yml` and `Dockerfile` are present. README documents Docker usage (copy `.env.example` to `.env`, then `docker compose up --build`).
+- `package.json` scripts include `start`, `dev` (nodemon), `test`, and docker helpers like `docker:build`, `docker:up`, `docker:down`, `docker:logs`.
 
 ## Tests
 
-`npm test` runs Node's built-in test runner on `tests/`. Most tests mock model functions and call controllers or middleware directly:
+- `tests/` contains `userPersistence.test.js` (light test coverage currently). The repo exports `app` from `server.js` to allow running tests against the Express app.
 
-- `authController.test.js` — registration rules, login cookie, rate limit, logout
-- `authMiddleware.test.js` — cookie and Bearer auth, CSRF guard, deactivated accounts
-- `adminController.test.js` — admin self-protection and trainer-deletion rules
-- `feedback.test.js`, `progress.test.js`, `progressLog.test.js` — access rules and validation
-- `rateLimit.test.js` — limiter window and reset
-- `userPersistence.test.js` — real database insert; **skipped automatically** when no database is reachable (run it inside `docker compose`)
+## Known gaps and recommendations
 
-## How to run
+- Admin endpoints: the UI expects full CRUD for users, programs, assignments, and exercises. Several admin routes are referenced in README but may be unimplemented or partially implemented — prioritize completing admin controllers and corresponding models.
+- Consistent response shapes: normalize API responses (success/data/message) across controllers for easier frontend integration.
+- DB migrations: currently `ensureUserTableSupport()` patches the `users` table at runtime. Consider formalizing migrations (e.g., `knex`, `migrate` scripts, or SQL migration files) for other tables.
+- Input validation: controllers perform basic presence checks but would benefit from centralized request validation (e.g., `Joi` or `express-validator`).
+- Error handling: `middleware/errorHandler.js` centralizes errors; ensure it returns secure messages in production.
+- Secrets: `JWT_SECRET` defaults to `dev-secret`; ensure strong secrets in production and documented `.env.example` values.
+
+## Where to look next
+
+- To inspect DB schema creation for `users`: [config/database.js](config/database.js#L1-L200)
+- Authentication flows: [controllers/authController.js](controllers/authController.js#L1-L200) and [utils/jwt.js](utils/jwt.js#L1-L200)
+- Trainer features: [controllers/trainerController.js](controllers/trainerController.js#L1-L300)
+- Client features: [controllers/clientController.js](controllers/clientController.js#L1-L300)
+
+---
+
+This writeup was generated from the current source files. Let me know if you want: a compact API reference (OpenAPI/Swagger), automated DB migration scripts, or to run the test suite and fix failing tests.
+## How to run (local)
+
+- Install dependencies:
 
 ```bash
 npm install
-npm run dev        # nodemon, needs MySQL + .env
-# or
+```
+
+- Run in development with `nodemon`:
+
+```bash
+npm run dev
+```
+
+- Start normally:
+
+```bash
+npm start
+```
+
+## Docker
+
+- Build and run services (API + MySQL):
+
+```bash
 docker compose up --build
 ```
 
-If MySQL fails with system-table errors after a version change, reset the volume:
+- Reset DB volume if MySQL system tables error occurs:
 
 ```bash
 docker compose down -v
 docker compose up --build
 ```
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for Railway.
+## Environment variables (.env example)
 
-## Known limitations
+- Minimal `.env` values used by code:
 
-<<<<<<< Updated upstream
 ```
 PORT=3002
 DB_HOST=localhost
@@ -284,9 +316,3 @@ docker compose up --build
 ---
 
 This writeup now includes setup instructions, env examples, DB schema summary, API examples, and operational notes. Reply with which next deliverable you prefer: `OpenAPI`, `migrations`, or `run tests`.
-=======
-- The sign-in rate limit is in memory, per process. Several app instances would each keep their own counts.
-- Without `JWT_SECRET` in production, every restart signs everyone out (by design; set the variable).
-- Schema changes are applied by startup code in `config/database.js` rather than a migration tool.
-- Admin endpoints have only partial automated test coverage.
->>>>>>> Stashed changes

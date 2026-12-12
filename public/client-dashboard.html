@@ -120,7 +120,7 @@
         <div class="section-header">
           <div>
             <h2>Progress</h2>
-            <p class="muted small">Your body stats and personal records. PRs update automatically from the sets you log in workouts, and you can add lifts done outside a workout below.</p>
+            <p class="muted small">Your body stats and personal records. PRs update automatically from the sets you log in workouts.</p>
           </div>
         </div>
         <div id="client-progress-tracker"></div>
@@ -147,21 +147,6 @@
           </div>
           <button type="submit">Calculate BMI</button>
           <output id="bmi-result" class="bmi-result" aria-live="polite"></output>
-        </form>
-        <form id="pr-form" class="progress-entry-form stack-form pr-entry-form">
-          <div>
-            <h3>Log a lift</h3>
-            <p class="muted small">Record a lift done outside a workout, like a max-out day. It counts towards your PRs.</p>
-          </div>
-          <div class="form-row">
-            <label>Exercise<input name="exercise_name" list="pr-exercise-options" maxlength="150" autocomplete="off" required /></label>
-            <datalist id="pr-exercise-options"></datalist>
-            <label><span>Weight (<span data-unit-label>kg</span>)</span><input type="number" name="weight" min="0" step="any" required /></label>
-            <label>Reps<input type="number" name="reps" min="1" max="50" step="1" required /></label>
-            <label>Date<input type="date" name="record_date" required /></label>
-          </div>
-          <label>Notes (optional)<input name="notes" maxlength="500" /></label>
-          <button type="submit">Save lift</button>
         </form>
         </div>
       </section>

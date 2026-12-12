@@ -14,21 +14,7 @@ function makeEmail() {
   return `persist-${Date.now()}-${Math.random().toString(16).slice(2)}@example.com`;
 }
 
-// Needs a real MySQL (e.g. inside `docker compose`); skipped when none is reachable.
-async function databaseAvailable() {
-  try {
-    await query("SELECT 1");
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-test("createUser rejects duplicate inserts instead of silently falling back to memory", async (t) => {
-  if (!(await databaseAvailable())) {
-    t.skip("no database reachable at DB_HOST");
-    return;
-  }
+test("createUser rejects duplicate inserts instead of silently falling back to memory", async () => {
   const email = makeEmail();
 
   const firstUser = await User.createUser({

@@ -7,21 +7,6 @@ experiences:
 - Trainer dashboard for managing assigned clients, building programs, and tracking completion.
 - Admin control center for global user, program, exercise, and assignment management.
 
-## Demo accounts
-
-To try the app as a trainer, client, or administrator, see
-[DEMO_ACCOUNTS.md](DEMO_ACCOUNTS.md).
-
-> **These logins are for the local version of the application only** (running on your own computer at http://localhost:3002). They do not exist on the live (deployed) web application and will not work there.
-
-Quick start after `docker compose up --build`:
-
-| Role | Email | Password |
-|---|---|---|
-| Trainer | `alex@example.com` | `Demo1234` |
-| Client | `morgan@example.com` | `Demo1234` |
-| Admin | `admin@example.com` | `ChangeMe123` |
-
 ## Docker workflow
 
 The app runs with Docker Compose. Start the API and MySQL with:
@@ -151,7 +136,7 @@ The current frontend already contains several buttons and form handlers that nee
 ## Structure
 
 - `server.js`: Express app bootstrap and startup entrypoint.
-- `public/js/app.js`: browser-side login/register page script.
+- `app.js`: browser-side login/register page script.
 - `config/database.js`: MySQL connection setup.
 - `middleware/errorHandler.js`: centralized error response handling.
 - `routes/index.js`: base routing.

@@ -1,7 +1,5 @@
 const { hashPassword, comparePassword } = require("../utils/password");
 const { signToken } = require("../utils/jwt");
-const { setAuthCookie, clearAuthCookie } = require("../utils/authCookie");
-const { createAttemptLimiter } = require("../utils/rateLimit");
 const User = require("../models/User");
 const { formatTrainerCode } = require("../utils/trainerCode");
 const {
@@ -19,22 +17,6 @@ function getEffectiveRole(user) {
 
 function badRequest(res, status, message) {
   return res.status(status).json({ success: false, message });
-}
-
-// Failed sign-ins are limited per email+IP (stops guessing one account's
-// password) and per IP (stops one machine trying many accounts).
-const FIFTEEN_MINUTES = 15 * 60 * 1000;
-const accountLimiter = createAttemptLimiter({ max: 10, windowMs: FIFTEEN_MINUTES });
-const ipLimiter = createAttemptLimiter({ max: 50, windowMs: FIFTEEN_MINUTES });
-
-function tooManyAttempts(res, seconds) {
-  res.set("Retry-After", String(seconds));
-  const minutes = Math.ceil(seconds / 60);
-  return badRequest(
-    res,
-    429,
-    `Too many failed sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
-  );
 }
 
 // Public: what a client sees when they type a trainer code at sign-up.
@@ -139,7 +121,7 @@ async function register(req, res, next) {
     });
 
     const effectiveRole = getEffectiveRole(newUser);
-    setAuthCookie(res, signToken({ id: newUser.id, role: effectiveRole }));
+    const token = signToken({ id: newUser.id, role: effectiveRole });
 
     return res.status(201).json({
       success: true,
@@ -156,6 +138,7 @@ async function register(req, res, next) {
             newUser.is_active !== undefined ? Boolean(newUser.is_active) : true,
           trainer_code: formatTrainerCode(newUser.trainer_code),
         },
+        token,
       },
     });
   } catch (error) {
@@ -177,21 +160,20 @@ async function login(req, res, next) {
     }
 
     const normalizedEmail = String(email).trim().toLowerCase();
-    const accountKey = `${req.ip}|${normalizedEmail}`;
-    const waitSeconds = Math.max(accountLimiter.retryAfter(accountKey), ipLimiter.retryAfter(req.ip));
-    if (waitSeconds) {
-      return tooManyAttempts(res, waitSeconds);
-    }
+    let user = await User.findByEmail(normalizedEmail);
 
-    const user = await User.findByEmail(normalizedEmail);
-    if (!user || !comparePassword(String(password), user.password)) {
-      accountLimiter.recordFailure(accountKey);
-      ipLimiter.recordFailure(req.ip);
+    if (!user) {
       return res
         .status(401)
         .json({ success: false, message: "Invalid credentials" });
     }
-    accountLimiter.reset(accountKey);
+
+    const isValidPassword = comparePassword(password, user.password);
+    if (!isValidPassword) {
+      return res
+        .status(401)
+        .json({ success: false, message: "Invalid credentials" });
+    }
 
     if (user.is_active !== undefined && !user.is_active) {
       return res.status(403).json({
@@ -201,7 +183,7 @@ async function login(req, res, next) {
     }
 
     const effectiveRole = getEffectiveRole(user);
-    setAuthCookie(res, signToken({ id: user.id, role: effectiveRole }));
+    const token = signToken({ id: user.id, role: effectiveRole });
 
     return res.json({
       success: true,
@@ -220,17 +202,12 @@ async function login(req, res, next) {
           weight_unit: user.weight_unit || "kg",
           must_change_password: Boolean(user.must_change_password),
         },
+        token,
       },
     });
   } catch (error) {
     next(error);
   }
-}
-
-// Clears the sign-in cookie. Safe to call when already signed out.
-function logout(req, res) {
-  clearAuthCookie(res);
-  return res.json({ success: true, message: "Signed out" });
 }
 
 async function updatePreferences(req, res, next) {
@@ -314,6 +291,5 @@ module.exports = {
   lookupTrainerCode,
   register,
   login,
-  logout,
   updatePreferences,
 };

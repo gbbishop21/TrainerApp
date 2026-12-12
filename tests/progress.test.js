@@ -56,7 +56,6 @@ test("trainer sees body stats and lifts for their own client", async () => {
   Client.findClientByIdForTrainer = async () => ({ id: 7, name: "Maya", username: "maya" });
   ProgressLog.listProgressLogsForClient = async () => [{ log_date: "2026-10-01", weight_kg: 70 }];
   PersonalRecord.listSessionLiftsForClient = async () => [{ id: 1, date: "2026-10-10", exercise_name: "Bench press", reps: "5", weight_kg: "60.00" }];
-  PersonalRecord.listForClient = async () => [];
   const res = response();
 
   await controller.trainerClientProgress({ params: { id: 7 }, user: { id: 2 } }, res, () => {});
@@ -64,44 +63,8 @@ test("trainer sees body stats and lifts for their own client", async () => {
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.data.logs.length, 1);
   assert.deepEqual(
-    res.body.data.lifts.map((lift) => [lift.date, lift.source, lift.reps, lift.pr_reps, lift.weight_kg]),
-    [["2026-10-10", "session", 5, null, 60]],
-  );
-});
-
-test("PR list merges hand-logged lifts with workout sets, oldest first", async () => {
-  PersonalRecord.listSessionLiftsForClient = async () => [
-    { id: 1, date: "2026-10-10", exercise_name: "Back squat", reps: 5, target_reps: "8", weight_kg: "100.00" },
-  ];
-  PersonalRecord.listForClient = async (clientId) => {
-    assert.equal(clientId, 3);
-    return [{ id: 9, date: "2026-10-01", exercise_name: "Back squat", reps: 1, weight_kg: "140.00", notes: "Max day" }];
-  };
-  const res = response();
-
-  await controller.clientLifts({ user: { id: 3 } }, res, () => {});
-
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(
-    res.body.data.lifts.map((lift) => [lift.id, lift.source, lift.pr_reps, lift.weight_kg]),
-    [[9, "logged", 1, 140], [1, "session", 8, 100]],
-  );
-});
-
-test("PRs use only single numeric rep targets assigned by the workout", async () => {
-  PersonalRecord.listSessionLiftsForClient = async () => [
-    { id: 1, date: "2026-10-10", exercise_name: "Back squat", reps: 8, target_reps: "8", weight_kg: "100.00" },
-    { id: 2, date: "2026-10-11", exercise_name: "Back squat", reps: 9, target_reps: "8-10", weight_kg: "105.00" },
-    { id: 3, date: "2026-10-12", exercise_name: "Back squat", reps: 5, target_reps: "8", weight_kg: "110.00" },
-  ];
-  PersonalRecord.listForClient = async () => [];
-  const res = response();
-
-  await controller.clientLifts({ user: { id: 3 } }, res, () => {});
-
-  assert.deepEqual(
-    res.body.data.lifts.map((lift) => [lift.reps, lift.pr_reps]),
-    [[8, 8], [9, null], [5, 8]],
+    res.body.data.lifts.map((lift) => [lift.date, lift.source, lift.reps, lift.weight_kg]),
+    [["2026-10-10", "session", 5, 60]],
   );
 });
 

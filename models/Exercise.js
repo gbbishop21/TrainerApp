@@ -125,6 +125,48 @@ async function deleteExerciseByIdForTrainer(exerciseId, trainerId) {
   return result.affectedRows > 0;
 }
 
+async function updateExerciseByAdmin(exerciseId, updates) {
+  const fields = [];
+  const values = [];
+
+  if (updates.name) {
+    fields.push("name = ?");
+    values.push(updates.name);
+  }
+  if (updates.description !== undefined) {
+    fields.push("description = ?");
+    values.push(updates.description);
+  }
+  if (updates.category !== undefined) {
+    fields.push("category = ?");
+    values.push(updates.category);
+  }
+  if (updates.equipment !== undefined) {
+    fields.push("equipment = ?");
+    values.push(updates.equipment);
+  }
+  if (updates.difficulty) {
+    fields.push("difficulty = ?");
+    values.push(updates.difficulty);
+  }
+  if (updates.created_by !== undefined) {
+    fields.push("created_by = ?");
+    values.push(updates.created_by);
+  }
+
+  if (fields.length === 0) {
+    return false;
+  }
+
+  values.push(exerciseId);
+  const [result] = await query(
+    `UPDATE exercises SET ${fields.join(", ")} WHERE id = ?`,
+    values,
+  );
+
+  return result.affectedRows > 0;
+}
+
 async function deleteExerciseByAdmin(exerciseId) {
   const [result] = await query("DELETE FROM exercises WHERE id = ?", [
     exerciseId,
@@ -140,5 +182,6 @@ module.exports = {
   findExerciseByIdForTrainer,
   updateExerciseByIdForTrainer,
   deleteExerciseByIdForTrainer,
+  updateExerciseByAdmin,
   deleteExerciseByAdmin,
 };

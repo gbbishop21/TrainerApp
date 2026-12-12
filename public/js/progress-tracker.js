@@ -1,7 +1,12 @@
 // Progress tracker shared by the client and trainer dashboards: an interactive
 // body-weight chart and a personal-record (PR) tracker. Needs dashboard-common.js.
 //
-const PR_COLORS = ["#4f8cff", "#6ee7b7", "#fcd34d", "#a78bfa", "#f472b6"];
+// An n-rep PR is the heaviest weight lifted for at least n reps, so a set of
+// 100 kg × 5 also counts towards the 1-, 3- and 5-rep PRs.
+
+const PR_REP_TARGETS = [1, 3, 5, 8, 10];
+const REP_MAX_ROWS = [1, 2, 3, 4, 5, 6, 8, 10, 12];
+const PR_COLORS = { 1: "#4f8cff", 3: "#6ee7b7", 5: "#fcd34d", 8: "#a78bfa", 10: "#f472b6" };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function exerciseKey(name) {
@@ -35,27 +40,19 @@ function groupLiftsByExercise(lifts) {
   return groups;
 }
 
-// Heaviest lift that meets the prescribed rep target (earliest wins a tie).
-function bestLift(lifts, targetReps) {
+// Heaviest lift with at least minReps reps (earliest wins a tie).
+function bestLift(lifts, minReps) {
   return lifts
-    .filter((lift) => lift.pr_reps === targetReps && lift.reps >= targetReps)
+    .filter((lift) => lift.reps >= minReps)
     .reduce((best, lift) => (!best || lift.weight_kg > best.weight_kg ? lift : best), null);
 }
 
-function availableRepTargets(lifts) {
-  return [...new Set(
-    lifts
-      .filter((lift) => lift.source === "session" && Number.isInteger(lift.pr_reps) && lift.pr_reps > 0)
-      .map((lift) => lift.pr_reps),
-  )].sort((a, b) => a - b);
-}
-
-// Each time the prescribed-rep PR improved, oldest first; one point per day.
-function prMilestones(lifts, targetReps) {
+// Each time the minReps PR improved, oldest first; one point per day.
+function prMilestones(lifts, minReps) {
   const milestones = [];
   let best = 0;
   for (const lift of [...lifts].sort((a, b) => a.date.localeCompare(b.date))) {
-    if (lift.pr_reps !== targetReps || lift.reps < targetReps || lift.weight_kg <= best) continue;
+    if (lift.reps < minReps || lift.weight_kg <= best) continue;
     best = lift.weight_kg;
     const last = milestones[milestones.length - 1];
     if (last && last.date === lift.date) milestones.pop();
@@ -247,13 +244,13 @@ function renderLineChart(container, { series, formatValue, ariaLabel }) {
 // options: { readOnly, emptyBodyText, emptyPrText, onDeleteRecord(id) }
 // Returns { update(data), render() }; data is { logs, lifts } or null.
 function mountProgressTracker(root, options = {}) {
-  const view = { metric: "weight", exercise: null, reps: new Set() };
+  const view = { metric: "weight", exercise: null, reps: new Set([1, 5]) };
   let data = null;
 
   root.addEventListener("change", (event) => {
     if (event.target.matches("[data-pr-exercise]")) {
       view.exercise = event.target.value;
-      view.reps = new Set();
+      view.reps = new Set([1, 5]);
       render();
     }
   });
@@ -337,12 +334,9 @@ function mountProgressTracker(root, options = {}) {
       view.exercise = [...groups.values()].sort((a, b) => b.lifts.length - a.lifts.length)[0].key;
     }
     const group = groups.get(view.exercise);
-    const available = availableRepTargets(group.lifts);
+    const available = PR_REP_TARGETS.filter((n) => group.lifts.some((lift) => lift.reps >= n));
     view.reps = new Set([...view.reps].filter((n) => available.includes(n)));
-    if (!view.reps.size) {
-      const defaults = available.filter((n) => n === 1 || n === 5);
-      for (const n of defaults.length ? defaults : available.slice(0, 2)) view.reps.add(n);
-    }
+    if (!view.reps.size) view.reps.add(available[0]);
     const estimate = estimatedOneRepMax(group.lifts);
     const logged = group.lifts.filter((lift) => lift.source === "logged").reverse();
 
@@ -351,7 +345,7 @@ function mountProgressTracker(root, options = {}) {
         <div class="section-header">
           <div>
             <h3>Personal records</h3>
-            <p class="muted small">PRs are tracked for the rep counts prescribed in your workouts.</p>
+            <p class="muted small">An n-rep PR is the heaviest weight lifted for at least n reps.</p>
           </div>
           <label class="pr-exercise">
             <span class="muted small">Exercise</span>
@@ -363,31 +357,29 @@ function mountProgressTracker(root, options = {}) {
             </select>
           </label>
         </div>
-        ${
-          available.length
-            ? `<div class="chip-group" role="group" aria-label="Prescribed rep PRs to chart">
-                ${available.map((n, index) => `
-                  <button type="button" class="chip-toggle" data-pr-reps="${n}" aria-pressed="${view.reps.has(n)}">
-                    <i style="background:${PR_COLORS[index % PR_COLORS.length]}"></i>${n}-rep PR
-                  </button>`).join("")}
-              </div>`
-            : `<p class="muted">No weighted sets match a numeric rep target assigned in a workout yet.</p>`
-        }
+        <div class="chip-group" role="group" aria-label="Rep PRs to chart">
+          ${PR_REP_TARGETS.map(
+            (n) => `
+              <button type="button" class="chip-toggle" data-pr-reps="${n}" aria-pressed="${view.reps.has(n)}" ${available.includes(n) ? "" : "disabled"}>
+                <i style="background:${PR_COLORS[n]}"></i>${n === 1 ? "1-rep PR" : `${n}-rep PR`}
+              </button>`,
+          ).join("")}
+        </div>
         <div data-chart="prs"></div>
         <div class="progress-stats">
-          ${available.map((n) => {
+          ${[1, 5].map((n) => {
             const best = bestLift(group.lifts, n);
-            return `<div><span class="muted small">Best ${n}-rep PR</span><strong>${best ? escapeHtml(formatWeight(best.weight_kg)) : "–"}</strong><span class="muted small">${best ? escapeHtml(`${liftLabel(best)} · ${shortDate(best.date, true)}`) : "Not lifted yet"}</span></div>`;
+            return `<div><span class="muted small">Best ${n === 1 ? "single" : `${n}+ reps`}</span><strong>${best ? escapeHtml(formatWeight(best.weight_kg)) : "–"}</strong><span class="muted small">${best ? escapeHtml(`${liftLabel(best)} · ${shortDate(best.date, true)}`) : "Not lifted yet"}</span></div>`;
           }).join("")}
           ${estimate ? `<div><span class="muted small">Estimated 1RM</span><strong>${escapeHtml(formatWeight(estimate.estimate))}</strong><span class="muted small">From ${escapeHtml(liftLabel(estimate))} (Epley)</span></div>` : ""}
         </div>
         <div class="table-wrap">
           <table class="data-table pr-table">
-            <thead><tr><th>Prescribed reps</th><th>Best weight</th><th>Set</th><th>Date</th></tr></thead>
-            <tbody>${available.map((n) => ({ n, best: bestLift(group.lifts, n) }))
+            <thead><tr><th>Rep max</th><th>Best weight</th><th>Set</th><th>Date</th></tr></thead>
+            <tbody>${REP_MAX_ROWS.map((n) => ({ n, best: bestLift(group.lifts, n) }))
               .filter((row) => row.best)
               .map(
-                (row) => `<tr><td>${row.n} reps</td><td><strong>${escapeHtml(formatWeight(row.best.weight_kg))}</strong></td><td>${escapeHtml(liftLabel(row.best))}${row.best.source === "logged" ? ' <span class="pill">logged</span>' : ""}</td><td>${escapeHtml(shortDate(row.best.date, true))}</td></tr>`,
+                (row) => `<tr><td>${row.n}RM</td><td><strong>${escapeHtml(formatWeight(row.best.weight_kg))}</strong></td><td>${escapeHtml(liftLabel(row.best))}${row.best.source === "logged" ? ' <span class="pill">logged</span>' : ""}</td><td>${escapeHtml(shortDate(row.best.date, true))}</td></tr>`,
               )
               .join("")}</tbody>
           </table>
@@ -440,13 +432,12 @@ function mountProgressTracker(root, options = {}) {
     const prChart = root.querySelector('[data-chart="prs"]');
     if (prChart) {
       const group = groups.get(view.exercise);
-      const available = availableRepTargets(group.lifts);
       const unit = getWeightUnit();
       const series = [...view.reps]
         .sort((a, b) => a - b)
         .map((n) => ({
           label: `${n}-rep PR`,
-          color: PR_COLORS[available.indexOf(n) % PR_COLORS.length],
+          color: PR_COLORS[n],
           step: true,
           points: prMilestones(group.lifts, n).map((lift) => ({
             date: lift.date,

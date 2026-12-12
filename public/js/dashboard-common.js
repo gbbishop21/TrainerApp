@@ -107,15 +107,13 @@ function todayIso() {
   return now.toISOString().slice(0, 10);
 }
 
-// Calls the API. The browser attaches the httpOnly sign-in cookie itself, so
-// no token is handled here. Requests are always JSON, which the server
-// requires for changes (its CSRF guard). Signs out on an expired session.
+// Calls the API with the stored token; signs out on an expired session.
 async function apiRequest(path, options = {}) {
   const response = await fetch(path, {
     ...options,
-    credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
+      Authorization: `Bearer ${localStorage.getItem("token")}`,
       ...(options.headers || {}),
     },
   });
@@ -130,18 +128,8 @@ async function apiRequest(path, options = {}) {
   return result;
 }
 
-// Asks the server to clear the sign-in cookie, then leaves the page either way.
-async function signOut() {
-  try {
-    await fetch("/auth/logout", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-    });
-  } catch {
-    // Offline: the cookie still expires on its own.
-  }
-  localStorage.removeItem("token"); // left over from older versions
+function signOut() {
+  localStorage.removeItem("token");
   localStorage.removeItem("user");
   window.location.href = "/";
 }

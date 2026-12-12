@@ -38,6 +38,53 @@ async function createProgram({ trainerId, title, description, isActive = 1 }) {
   };
 }
 
+async function createPlanWithExercises({
+  trainerId,
+  title,
+  description,
+  clientId = null,
+  dueDate = null,
+  status = "assigned",
+  notes = null,
+  exercises = [],
+}) {
+  const program = await createProgram({
+    trainerId,
+    title,
+    description,
+    isActive: true,
+  });
+  if (clientId) {
+    const Assignment = require("./Assignment");
+    await Assignment.assignProgramToClient({
+      clientId,
+      workoutProgramId: program.id,
+      assignedBy: trainerId,
+      dueDate,
+      status,
+      notes,
+    });
+  }
+
+  if (exercises.length) {
+    const WorkoutProgramExercise = require("./WorkoutProgramExercise");
+    for (const exercise of exercises) {
+      await WorkoutProgramExercise.addExerciseToProgram({
+        workoutProgramId: program.id,
+        exerciseId: exercise.exercise_id,
+        orderIndex: exercise.order_index || null,
+        sets: exercise.sets || 3,
+        reps: exercise.reps || "10",
+        durationMinutes: exercise.duration_minutes || null,
+        restSeconds: exercise.rest_seconds || null,
+        notes: exercise.notes || null,
+      });
+    }
+  }
+
+  return program;
+}
+
 async function listProgramsForAdmin({
   search = "",
   limit = 200,

@@ -3,35 +3,12 @@ const PersonalRecord = require("../models/PersonalRecord");
 const ProgressLog = require("../models/ProgressLog");
 const { checkPersonalRecord } = require("../utils/validation");
 
-function prescribedRepCount(targetReps) {
-  const value = String(targetReps ?? "").trim();
-  return /^\d+$/.test(value) && Number(value) > 0 ? Number(value) : null;
-}
-
-// PRs come from two places: weighted sets logged in workout sessions
-// (source "session") and lifts the client entered by hand (source "logged").
+// PRs are calculated from weighted sets logged in completed workout sessions.
 async function liftsForClient(clientId) {
-  const [sessionSets, manualRecords] = await Promise.all([
-    PersonalRecord.listSessionLiftsForClient(clientId),
-    PersonalRecord.listForClient(clientId),
-  ]);
-  const lifts = [
-    ...sessionSets.map((set) => ({
-      ...set,
-      source: "session",
-      pr_reps: prescribedRepCount(set.target_reps),
-    })),
-    ...manualRecords.map((record) => ({
-      ...record,
-      source: "logged",
-      pr_reps: Number(record.reps),
-    })),
-  ].map((lift) => ({
-    ...lift,
-    reps: Number(lift.reps),
-    weight_kg: Number(lift.weight_kg),
-    pr_reps: lift.pr_reps === null ? null : Number(lift.pr_reps),
-  }));
+  const sessionSets = await PersonalRecord.listSessionLiftsForClient(clientId);
+  const lifts = sessionSets
+    .map((set) => ({ ...set, source: "session" }))
+    .map((lift) => ({ ...lift, reps: Number(lift.reps), weight_kg: Number(lift.weight_kg) }));
   return lifts.sort((a, b) => a.date.localeCompare(b.date));
 }
 

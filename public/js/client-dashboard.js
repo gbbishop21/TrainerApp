@@ -1,7 +1,6 @@
 const user = JSON.parse(localStorage.getItem("user") || "{}");
 
-// Page guard for convenience only; the server checks the sign-in cookie on every request.
-if (!user.id || user.role !== "client") {
+if (!localStorage.getItem("token") || !user.id || user.role !== "client") {
   window.location.href = "/";
 }
 
@@ -171,7 +170,6 @@ function renderPrograms() {
             <span class="muted small">Coach ${escapeHtml(assignment.trainer_name || assignment.trainer_username || "-")}</span>
             <span class="muted small">${assignment.workouts.length} workout(s) · ${percent}% explored</span>
           </div>
-          <button type="button" class="btn-secondary feedback-open-btn" data-feedback-assignment="${assignment.id}">Feedback</button>
         </div>`;
     })
     .join("");
@@ -696,43 +694,7 @@ function renderHistory() {
 
 const progressTracker = mountProgressTracker($("client-progress-tracker"), {
   emptyBodyText: "Log your body weight below to start your chart.",
-  emptyPrText: "Finish a workout with weights, or log a lift below, to start tracking your records.",
-  onDeleteRecord: async (recordId) => {
-    if (!window.confirm("Delete this logged lift?")) return;
-    try {
-      await apiRequest(`/client/prs/${encodeURIComponent(recordId)}`, { method: "DELETE" });
-      showToast("Lift deleted");
-      await loadDashboard();
-    } catch (error) {
-      showToast(error.message, true);
-    }
-  },
-});
-
-$("pr-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = event.target;
-  const button = form.querySelector('button[type="submit"]');
-  button.disabled = true;
-  try {
-    await apiRequest("/client/prs", {
-      method: "POST",
-      body: JSON.stringify({
-        exercise_name: form.exercise_name.value.trim(),
-        weight_kg: fromDisplayWeight(form.weight.value),
-        reps: Number(form.reps.value),
-        record_date: form.record_date.value,
-        notes: form.notes.value.trim() || null,
-      }),
-    });
-    form.reset();
-    showToast("Lift saved to your records 💪");
-    await loadDashboard();
-  } catch (error) {
-    showToast(error.message, true);
-  } finally {
-    button.disabled = false;
-  }
+  emptyPrText: "Finish a workout with weights to start tracking your records.",
 });
 
 function renderProgress() {
@@ -748,21 +710,6 @@ function renderProgress() {
     : "";
   $("bmi-weight").value = currentWeight.value;
   $("bmi-weight").dispatchEvent(new Event("input"));
-
-  // Suggest exercises from the client's programs and earlier lifts.
-  const exerciseNames = new Set([
-    ...state.assignments.flatMap((assignment) =>
-      assignment.workouts.flatMap((workout) => workout.exercises.map((item) => item.name)),
-    ),
-    ...state.lifts.map((lift) => lift.exercise_name),
-  ]);
-  $("pr-exercise-options").innerHTML = [...exerciseNames]
-    .sort((a, b) => a.localeCompare(b))
-    .map((name) => `<option value="${escapeHtml(name)}"></option>`)
-    .join("");
-  const prDate = $("pr-form").record_date;
-  prDate.max = todayIso();
-  if (!prDate.value) prDate.value = todayIso();
 }
 
 $("current-weight-form").addEventListener("submit", async (event) => {
@@ -1088,12 +1035,6 @@ function maybePromptPasswordChange(client) {
 const bodyCheckinDialog = $("body-checkin-dialog");
 const bodyCheckinSkipKey = `trainerapp:skip-body-checkin:${user.id}`;
 let checkinUnit = "lb";
-
-function closeBodyCheckin() {
-  if (bodyCheckinDialog.open) {
-    bodyCheckinDialog.close();
-  }
-}
 
 function currentMonthKey() {
   return todayIso().slice(0, 7);
